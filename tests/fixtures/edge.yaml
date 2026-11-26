@@ -1,0 +1,9 @@
+"quoted \"key\"": 1
+'it''s': 2
+with space: 3
+"tab\tkey": 4
+123: num
+empty_map: {}
+empty_list: []
+seq_of_pairs: [a: 1, b]
+"": empty key

@@ -1,0 +1,131 @@
+---@mod nvim-yaml.config Configuration defaults and validation
+
+local M = {}
+
+---@class NvimYamlConfig
+M.defaults = {
+	path = {
+		-- How paths are written: "dot" (a.b[0].c), "jq" (.a.b[0].c) or "bracket" (["a"]["b"][0]["c"])
+		format = "dot",
+		-- Show the path (and "doc N/M" for multi-document files) in the winbar
+		winbar = true,
+		-- Register :YamlYankPath copies into (falls back to the unnamed register if unavailable)
+		register = "+",
+	},
+	docs = {
+		-- function(doc) -> string|nil. Custom label for a document in the winbar and the document picker.
+		-- `doc` has: index, count, bufnr, start_row, end_row (0-based). Return nil to use "doc N/M".
+		label = nil,
+	},
+	-- Picker backend: "auto" (Telescope if installed, else vim.ui.select), "telescope" or "select"
+	picker = "auto",
+	yq = {
+		cmd = "yq",
+		timeout_ms = 5000,
+	},
+	-- Default keymaps are on. Set an action to false to remove it, or `keymaps = false` to remove them all.
+	-- "<prefix>" in a value is replaced with `keymaps.prefix`.
+	keymaps = {
+		prefix = "<leader>y",
+		next_doc = "]]",
+		prev_doc = "[[",
+		yank_path = "<prefix>p",
+		paths = "<prefix>f",
+		docs = "<prefix>d",
+	},
+}
+
+M.formats = { dot = true, jq = true, bracket = true }
+
+---@type NvimYamlConfig
+local current = vim.deepcopy(M.defaults)
+
+local function one_of(set, label)
+	return function(v)
+		return set[v] ~= nil, label
+	end
+end
+
+-- Option names per section (defaults can't be used for this: some default to nil).
+local KNOWN = {
+	[""] = { path = true, docs = true, picker = true, yq = true, keymaps = true },
+	["path."] = { format = true, winbar = true, register = true },
+	["docs."] = { label = true },
+	["yq."] = { cmd = true, timeout_ms = true },
+}
+
+local function warn_unknown(tbl, prefix)
+	for k in pairs(tbl) do
+		if not KNOWN[prefix][k] then
+			vim.notify(("nvim-yaml: unknown option '%s%s' (ignored)"):format(prefix, k), vim.log.levels.WARN)
+		end
+	end
+end
+
+---Validate a full (merged) config. Throws on invalid values.
+---@param c NvimYamlConfig
+function M.validate(c)
+	vim.validate("path", c.path, "table")
+	vim.validate("path.format", c.path.format, one_of(M.formats, "one of 'dot', 'jq', 'bracket'"))
+	vim.validate("path.winbar", c.path.winbar, "boolean")
+	vim.validate("path.register", c.path.register, "string")
+	vim.validate("docs", c.docs, "table")
+	vim.validate("docs.label", c.docs.label, "function", true)
+	vim.validate(
+		"picker",
+		c.picker,
+		one_of({ auto = true, telescope = true, select = true }, "one of 'auto', 'telescope', 'select'")
+	)
+	vim.validate("yq", c.yq, "table")
+	vim.validate("yq.cmd", c.yq.cmd, "string")
+	vim.validate("yq.timeout_ms", c.yq.timeout_ms, "number")
+	vim.validate("keymaps", c.keymaps, { "table", "boolean" })
+	if type(c.keymaps) == "boolean" and c.keymaps then
+		error("keymaps: expected a table or false, got true", 0)
+	end
+	if type(c.keymaps) == "table" then
+		vim.validate("keymaps.prefix", c.keymaps.prefix, "string")
+		for name, lhs in pairs(c.keymaps) do
+			if name ~= "prefix" and lhs ~= false and type(lhs) ~= "string" then
+				error(("keymaps.%s: expected a string or false, got %s"):format(name, type(lhs)), 0)
+			end
+		end
+	end
+end
+
+---@param opts? table
+function M.setup(opts)
+	opts = opts or {}
+	vim.validate("opts", opts, "table")
+	warn_unknown(opts, "")
+	for _, section in ipairs({ "path", "docs", "yq" }) do
+		if type(opts[section]) == "table" then
+			warn_unknown(opts[section], section .. ".")
+		end
+	end
+	if type(opts.keymaps) == "table" then
+		local actions = require("nvim-yaml.keymaps").actions
+		for name in pairs(opts.keymaps) do
+			if name ~= "prefix" and not actions[name] then
+				vim.notify(("nvim-yaml: unknown keymap '%s' (ignored)"):format(name), vim.log.levels.WARN)
+			end
+		end
+	end
+
+	local merged = vim.tbl_deep_extend("force", vim.deepcopy(M.defaults), opts)
+	if opts.keymaps == false then
+		merged.keymaps = false
+	end
+	local ok, err = pcall(M.validate, merged)
+	if not ok then
+		error("nvim-yaml: setup: " .. tostring(err), 0)
+	end
+	current = merged
+end
+
+---@return NvimYamlConfig
+function M.get()
+	return current
+end
+
+return M

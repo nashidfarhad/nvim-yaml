@@ -1,0 +1,11 @@
+# leading comment
+first: 1
+---
+- top
+- k: v
+...
+---
+# comment in doc 3
+name: three
+nested:
+  deep: true

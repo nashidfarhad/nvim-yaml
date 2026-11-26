@@ -1,0 +1,18 @@
+# Nested mappings, sequences, flow style and scalars
+a:
+  b: 1
+  "c.d": x
+  list:
+    - p
+    - q: 2
+      r: &anc 3
+    -
+      - nested
+  flow: {x: 1, y: [1, 2]}
+  ? complex
+  : val
+  e:
+  blk: |
+    text
+    more
+z: *anc

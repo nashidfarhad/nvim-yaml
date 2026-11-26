@@ -1,0 +1,74 @@
+# nvim-yaml
+
+Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the Tree-sitter `yaml` parser and works alongside `yaml-language-server`.
+
+> Early development: milestones 0–1 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
+
+## What works now
+
+- **Path at the cursor in the winbar:** `a.list[1].q`, plus `doc 2/3` in files with several `---` documents. If there's a parse error at the cursor, the path is worked out from indentation and marked `(approx.)`.
+- **`:YamlYankPath [dot|jq|bracket]`** copies the path to the `+` register.
+- **`]]` / `[[`** jump to the next / previous document. They take a count and work in visual and operator-pending modes.
+- **`:YamlPaths`** fuzzy-finds every value path (`spec.replicas = 3`) and jumps to it. **`:YamlDocs`** does the same for documents. Both use Telescope, with a preview, when it's installed, and `vim.ui.select` otherwise.
+- **lualine:** `require("nvim-yaml.integrations.lualine").path` and `.doc`.
+- **`:checkhealth nvim-yaml`** checks the parser, the config, yq, yamlls and keymap clashes.
+
+## Install (lazy.nvim)
+
+```lua
+{
+  dir = "~/Documents/code/canva/git/nvim-yaml", -- local checkout
+  ft = "yaml",
+  opts = {},
+}
+```
+
+It needs the Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter.
+
+## Default keymaps (buffer-local, YAML only)
+
+| Key | Action |
+|---|---|
+| `]]` / `[[` | next / previous document |
+| `<leader>yp` | copy path |
+| `<leader>yf` | find path |
+| `<leader>yd` | find document |
+
+Change the prefix with `keymaps = { prefix = "<localleader>" }`. Remove a mapping with `keymaps = { docs = false }`, or all of them with `keymaps = false`.
+
+## Options
+
+```lua
+opts = {
+  path = { format = "dot", winbar = true, register = "+" }, -- format: dot | jq | bracket
+  docs = { label = nil },     -- function(doc) -> string|nil, custom label per document
+  picker = "auto",            -- auto | telescope | select
+  yq = { cmd = "yq", timeout_ms = 5000 }, -- optional; no command in this version uses yq yet
+  keymaps = { prefix = "<leader>y" },
+}
+```
+
+Example `docs.label` for Kubernetes manifests:
+
+```lua
+docs = {
+  label = function(doc)
+    local lines = vim.api.nvim_buf_get_lines(doc.bufnr, doc.start_row, doc.end_row + 1, false)
+    local kind, name
+    for _, l in ipairs(lines) do
+      kind = kind or l:match("^kind:%s*(%S+)")
+      name = name or l:match("^  name:%s*(%S+)")
+    end
+    return kind and (kind .. "/" .. (name or "?")) or nil
+  end,
+},
+```
+
+## Development
+
+```bash
+make deps   # clone mini.nvim, Telescope, plenary; build the yaml parser into deps/
+make test   # run all tests (mini.test, each in a child Neovim)
+make test_file FILE=tests/test_path.lua
+make lint   # stylua --check
+```

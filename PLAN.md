@@ -1,0 +1,314 @@
+# nvim-yaml — plan
+
+A lightweight, general-purpose Lua plugin for Neovim (0.11+, developed on 0.12) that makes YAML easier to **read**, **navigate** and **edit**. Its core understands YAML structure through the Tree-sitter `yaml` parser. It leaves validation and completion to `yaml-language-server` (yamlls) and works alongside it instead of copying it.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Name | **nvim-yaml**. Lua namespace `nvim-yaml` (`require("nvim-yaml")`), `:checkhealth nvim-yaml`, `:help nvim-yaml`. User commands use the `:Yaml*` prefix. |
+| `yq` | **Optional.** Only the features listed in [Dependencies](#dependencies) use it. Each is labelled in the README and `:help`, checked by `:checkhealth`, and fails with a clear message if `yq` is missing (see [yq rules](#yq-rules)). |
+| Scope | **General-purpose YAML.** Nothing specific to Kubernetes, Helm, CI or any other format in v1. Users can add format-specific behaviour through small hooks (e.g. `docs.label`). |
+| Keymaps | **On by default, buffer-local, overridable.** Command shortcuts are grouped under `<leader>y`, and motions and text objects avoid built-in Neovim mappings. Set any mapping to `false` to remove it, or `keymaps = false` to remove them all. See [Default keymaps](#default-keymaps). |
+| Tests | **mini.test** (from mini.nvim). Each test runs in a separate child Neovim, and screenshot tests check the winbar and virtual text. See [Testing strategy](#testing-strategy). |
+
+## Goals and non-goals
+
+**Goals**
+- Always know where you are: the full key path at the cursor, plus which document you're in when a file has several.
+- Move and select by YAML structure (keys, values, blocks, list items), not by lines.
+- Make structural edits that keep indentation correct: move or sort blocks, reindent on paste, add nested paths.
+- Catch common YAML mistakes as you type, without needing an LSP.
+- Stay light: load only for `yaml` buffers, do nothing expensive while the cursor moves, and need nothing besides the Tree-sitter parser.
+
+**Non-goals**
+- Writing a YAML parser. The plugin uses Tree-sitter and, where it truly needs one, `yq`.
+- Replacing yamlls for schema validation, completion or hover.
+- Special support for particular formats (Kubernetes, Helm, docker-compose, GitHub Actions) in v1.
+
+## Prior art (and how this differs)
+
+| Plugin | What it does | Gap this plugin fills |
+|---|---|---|
+| `cuducos/yaml.nvim` | Shows the path, Telescope picker of paths | No editing, text objects, anchors or lints |
+| `someone-stole-my-name/yaml-companion.nvim` | Picks the yamlls schema | Schema only; repo is mostly inactive |
+| `nvim-treesitter-textobjects` | Generic text objects | No YAML-aware key/value/item objects |
+
+The name is close to `cuducos/yaml.nvim`, so the README will say clearly how the two differ.
+
+## Dependencies
+
+| Needs | Features |
+|---|---|
+| **Tree-sitter `yaml` parser** (required) | Everything below that isn't listed in another row |
+| **yamlls** (optional) | `:YamlSchema` picker, schema name in the statusline |
+| **`yq` v4, mikefarah's Go version** (optional) | `:YamlQuery`, `:YamlResolved` (expanded aliases and `<<` merges), `:YamlToJson!` (exact conversion) |
+| **Telescope** (optional) | Nicer pickers. Without it, `vim.ui.select` is used |
+| **lualine / nvim-ufo** (optional) | Statusline component / fold provider. Without them, winbar / `foldexpr` |
+
+### yq rules
+1. **Only the three commands above use `yq`.** Nothing that runs automatically (winbar, diagnostics, motions, edits) ever calls it, so not having it costs nothing.
+2. **Same behaviour without it, with one exception.** `:YamlToJson` (without `!`) uses the built-in Tree-sitter converter. It handles every common case and documents its limits (it doesn't expand merge keys and keeps tags as strings).
+3. **Clear failure.** Running a `yq` command without `yq` shows one error that names the command and how to install it: `nvim-yaml: :YamlQuery needs yq v4 (https://github.com/mikefarah/yq). Install: brew install yq`. No stack trace.
+4. **The right yq.** `:checkhealth nvim-yaml` runs `yq --version`. It reports OK for v4 or later from mikefarah, warns about the Python `yq` (a different tool that takes different options), and lists which commands are available.
+5. **Labelled in the docs.** In the README feature list and in `:help nvim-yaml`, every `yq` feature carries a **[yq]** tag, and each has a "Without yq" note.
+6. **Always async.** It runs through `vim.system()` with a timeout (5 s by default, configurable), so it never blocks the editor.
+
+## Features
+
+### 1. Viewing and orientation
+- **Path at cursor**: `spec.template.spec.containers[0].image`, shown in the winbar or as a lualine component.
+  - Formats: `dot` (default), `jq` (`.spec.containers[0]`), `bracket` (`["spec"]["containers"][0]`). Keys that contain dots or spaces are quoted.
+  - `:YamlYankPath [format]` copies the path to the `+` register.
+- **Multi-document awareness**: `---` separators.
+  - `]]` / `[[` jump to the next or previous document.
+  - The winbar shows `doc 3/7`.
+  - `docs.label = function(doc) ... end` lets users show a custom label for each document. The README gives a Kubernetes `kind/name` example, but the plugin doesn't ship it.
+  - `:YamlDocs` opens a picker of the documents in the file.
+- **Path picker**: `:YamlPaths` lists every leaf path with a value preview, `spec.replicas = 3`, for fuzzy jump-to.
+- **Folding**: a Tree-sitter `foldexpr` for mappings and sequences. `:YamlFoldLevel N` folds to depth N.
+- **Peek**: `:YamlPeek <path>` shows the value at a path in a float without moving the cursor.
+
+### 2. Navigation (motions)
+All motions take a count and are added to the jumplist. Keys are listed in [Default keymaps](#default-keymaps).
+- next / previous sibling key
+- parent key, first child key
+- next / previous list item in the same sequence
+- next / previous document
+
+### 3. Text objects
+| Object | Selects |
+|---|---|
+| `ik` / `ak` | key (`ak` includes the `:`) |
+| `iv` / `av` | value (`av` includes nested block/children) |
+| `iy` / `ay` | the whole key–value pair; `ay` includes preceding comment lines |
+| `ii` / `ai` | sequence item (`ai` includes the `- ` marker) |
+| `im` / `am` | the enclosing mapping or sequence |
+
+Examples: `day` deletes a key with everything under it, `cav` replaces a value and its subtree, `yai` yanks a list item.
+
+### 4. Editing helpers
+- **Smart newline** (`o`, and `<CR>` in insert mode):
+  - after `- item`, starts the next line with `- `
+  - after `key:` with no value, indents one level
+  - an empty `- ` followed by `<CR>` removes the marker, like Markdown list continuation
+- **Reindent on paste**: in YAML buffers, `]p` / `[p` re-base a pasted block's indentation to the cursor's structural level, not its column. This is the same idea as the built-in `]p`, made aware of YAML structure.
+- **Move pair/item**: swaps the current key block or list item with its next or previous sibling, including its children and attached comments.
+- **Sort keys**: `:YamlSort` sorts a selection or the current mapping. `:YamlSort!` sorts recursively. Comments stay attached to their keys, and anchors are checked so an alias never ends up before its anchor.
+- **Set by path**: `:YamlSet a.b[0].c value` creates missing intermediate mappings and sequences at the correct indentation, or updates the value if the path exists.
+- **Toggles** (on the node at the cursor):
+  - flow ↔ block style: `{a: 1, b: 2}` ↔ a block mapping, `[1, 2]` ↔ `- 1\n- 2`
+  - quote cycling: plain → `"double"` → `'single'` → plain, escaping safely
+  - multiline string style: plain ↔ `|` ↔ `>`, with `-`/`+` chomping
+- **Convert**: `:YamlToJson` / `:JsonToYaml` for the buffer or a range. YAML→JSON uses the built-in Tree-sitter converter; `:YamlToJson!` **[yq]** uses `yq` for exact conversion. JSON→YAML uses `vim.json.decode` plus a small pure-Lua emitter.
+
+### 5. Anchors, aliases and merge keys
+- Jump from `*alias` to its `&anchor`. List an anchor's aliases in the quickfix list.
+- Optional virtual text after an alias shows a short preview of the resolved value: `*defaults → {cpu: 100m, …}`.
+- `:YamlRenameAnchor` renames an anchor and all of its aliases.
+- `:YamlResolved` **[yq]** opens a read-only scratch buffer with merges and aliases expanded. *Without yq:* use the jump and the virtual-text preview.
+- Diagnostics: undefined aliases, unused anchors, duplicate anchor names.
+
+### 6. Diagnostics (built-in, LSP-free)
+These run on `TextChanged` (debounced) and appear in their own `vim.diagnostic` namespace. Each check can be turned off separately.
+- duplicate keys in the same mapping
+- tabs used for indentation, and indentation that mixes steps
+- the "Norway problem": plain scalars that YAML 1.1 reads as booleans (`no`, `yes`, `on`, `off`, `y`, `n`)
+- numbers that look like versions or that lose data: `1.10` → `1.1`, octal-like `0755`, `1e3`
+- trailing whitespace, and a missing newline at end of file
+- an undefined alias (from §5)
+- a `key:value` with no space after the colon, which is a common typo
+
+When yamlls is attached, the plugin hides any overlapping checks to avoid duplicate warnings.
+
+### 7. Schema helper (yamlls)
+- `:YamlSchema` opens a picker built from the yamlls schema catalogue (SchemaStore), plus user-defined schemas. The choice is applied with a `# yaml-language-server: $schema=…` modeline, or for the buffer through `workspace/didChangeConfiguration`.
+- A statusline component shows the active schema name.
+- *Without yamlls:* `:YamlSchema` says yamlls isn't attached; nothing else changes.
+
+### 8. Query **[yq]**
+- `:YamlQuery <expr>` runs `yq` on the buffer and shows the result in a scratch split. `:YamlQuery!` replaces the buffer or selection with the result.
+- History is kept in a ring, so you can recall earlier expressions.
+- *Without yq:* not available. Use `:YamlPaths` / `:YamlPeek` to find values.
+
+### Later (not in v1)
+- Outline side panel (`:YamlOutline`)
+- Highlighting the current block
+- Format-specific presets (Kubernetes labels, Helm template handling), shipped as optional recipes
+
+## Default keymaps
+
+All mappings are buffer-local to `yaml` buffers. They're set in `after/ftplugin/yaml.lua` and can be overridden or removed. Motions and text objects avoid built-in Neovim mappings, with `]p` / `[p` as the one deliberate exception: a YAML-aware version of the same idea. Command shortcuts all sit under `<leader>y` (`<Space>y` in your config). If which-key is installed, the group is registered as "YAML".
+
+| Default | Action | Why this key |
+|---|---|---|
+| `]k` / `[k` | next / previous sibling key | free in core |
+| `[u` / `]u` | parent key / first child | "up" / "under"; `]c` is the built-in diff motion |
+| `]-` / `[-` | next / previous list item | the `- ` marker; `]i` / `[i` are built in |
+| `]]` / `[[` | next / previous document | sections; `]d` / `[d` are diagnostics in 0.10+ |
+| `]p` / `[p` | structural reindent-paste | improves on the built-in |
+| `<M-j>` / `<M-k>` | move pair/item down / up | buffer-local, so it beats any global move-line maps |
+| `<leader>yp` | yank path | all shortcuts grouped under `<leader>y` |
+| `<leader>yf` | path picker (`:YamlPaths`) | "find" |
+| `<leader>yd` | document picker (`:YamlDocs`) | |
+| `<leader>ys` | schema picker (`:YamlSchema`) | |
+| `<leader>yt` | flow ↔ block toggle | |
+| `<leader>yq` | cycle quote style | |
+| `<leader>ym` | cycle multiline string style | |
+| `<leader>ya` / `<leader>yA` | alias → anchor / anchor's aliases | leaves `gd` / `gr` to the LSP |
+| `<leader>yS` | sort current mapping (`:YamlSort`) | |
+| `<leader>yj` | to JSON (`:YamlToJson`) | |
+| `<leader>yk` | peek value at path (`:YamlPeek`) | |
+| `ik ak iv av iy ay ii ai im am` | text objects | `ib` / `is` are built in, so they're not used |
+
+The prefix is configurable with `keymaps.prefix = "<leader>y"`. Changing it moves every shortcut in this group at once.
+
+## Architecture
+
+```
+nvim-yaml/
+├── plugin/nvim-yaml.lua      -- user commands only; no heavy requires
+├── after/ftplugin/yaml.lua   -- buffer-local attach: keymaps, winbar, diagnostics. In after/ so it runs
+│                                after $VIMRUNTIME/ftplugin/yaml.vim and can append to b:undo_ftplugin
+├── lua/nvim-yaml/
+│   ├── init.lua              -- setup(opts), attach(bufnr), public API
+│   ├── config.lua            -- defaults + validation (vim.validate)
+│   ├── ts.lua                -- Tree-sitter core: node at cursor, key/value/pair nodes,
+│   │                            parent walk, sibling iteration, document root
+│   ├── path.lua              -- node → path segments; segments ↔ string (dot/jq/bracket);
+│   │                            path string → node lookup
+│   ├── cache.lua             -- per-buffer cache keyed on b:changedtick
+│   ├── docs.lua              -- multi-document index, label hook
+│   ├── motions.lua
+│   ├── textobjects.lua
+│   ├── keymaps.lua           -- defaults table, merge with user opts, apply/remove
+│   ├── edit/
+│   │   ├── newline.lua
+│   │   ├── reindent.lua
+│   │   ├── move.lua
+│   │   ├── sort.lua
+│   │   ├── set.lua
+│   │   └── toggle.lua        -- flow/block, quotes, multiline styles
+│   ├── anchors.lua
+│   ├── diagnostics/
+│   │   ├── init.lua          -- runner, debounce, namespace
+│   │   └── rules/*.lua       -- one file per rule, same interface
+│   ├── schema.lua            -- yamlls interaction
+│   ├── convert.lua           -- yaml↔json (Tree-sitter path + yq path)
+│   ├── yq.lua                -- detection, version check, async runner, error messages
+│   ├── query.lua             -- :YamlQuery, built on yq.lua
+│   ├── ui/
+│   │   ├── winbar.lua
+│   │   ├── float.lua
+│   │   └── picker.lua        -- telescope adapter + vim.ui.select fallback
+│   ├── integrations/
+│   │   ├── lualine.lua       -- require("nvim-yaml.integrations.lualine").path / .schema
+│   │   └── ufo.lua
+│   └── health.lua            -- parser, yamlls, yq (version + command list), integrations
+├── doc/nvim-yaml.txt         -- :help nvim-yaml, with a "Dependencies" section
+├── scripts/
+│   └── minimal_init.lua      -- puts the plugin + deps/ on runtimepath, sets up mini.test
+├── deps/                     -- (gitignored) mini.nvim, yaml parser, and Telescope + plenary for the
+│                                picker test; pinned versions cloned by `make deps`
+├── Makefile                  -- make deps | test | test_file FILE=… | lint
+└── tests/
+    ├── fixtures/*.yaml
+    ├── helpers.lua           -- child Neovim setup, load fixture, set cursor, read buffer
+    ├── bin/                  -- yq stubs (mikefarah v4, old v3, Python yq, unknown) for tests/test_yq.lua
+    ├── screenshots/          -- reference screenshots (committed)
+    └── test_*.lua            -- mini.test sets, one per module
+```
+
+**Key design rules**
+- **`ts.lua` and `path.lua` are the base layer.** Every other feature calls them, so they get the most tests. The `yaml` Tree-sitter grammar's node types to build on are `stream`, `document`, `block_mapping`, `block_mapping_pair` (fields `key`/`value`), `flow_mapping`, `flow_pair`, `block_sequence`, `block_sequence_item`, `flow_sequence`, `anchor`, `alias`, `tag`, and `plain_scalar` / `double_quote_scalar` / `single_quote_scalar` / `block_scalar`.
+- **Cheap on the cursor path.** The path and winbar update on `CursorMoved`. Results are cached by `(bufnr, changedtick, node id)` and recomputed only when the cursor's node changes. Whole-file work (path index, lints) is debounced and skipped for files over a configurable size.
+- **Load lazily.** `plugin/` only defines commands. Modules are required the first time a feature is used, so opening a YAML file costs only the ftplugin, `keymaps` and `winbar`.
+- **One place for `yq`.** All `yq` calls go through `yq.lua`, so detection, version checks, timeouts and the missing-`yq` message are the same everywhere.
+
+## Configuration sketch
+
+```lua
+-- lua/plugins/nvim-yaml.lua in your config
+return {
+  dir = "~/Documents/code/canva/git/nvim-yaml", -- local dev; swap for "<you>/nvim-yaml" later
+  ft = "yaml",
+  dependencies = { "nvim-treesitter/nvim-treesitter" },
+  opts = {
+    path = { format = "dot", winbar = true },
+    docs = { label = nil }, -- function(doc) return "..." end
+    diagnostics = {
+      enabled = true,
+      rules = { duplicate_keys = true, norway = true, version_numbers = true, tabs = true },
+      defer_to_yamlls = true,
+    },
+    anchors = { virtual_text = true },
+    edit = { smart_newline = true },
+    yq = { cmd = "yq", timeout_ms = 5000 },
+    max_filesize = 1024 * 1024, -- bytes; heavier features off above this
+    keymaps = {
+      prefix = "<leader>y", -- prefix for the command shortcuts
+      -- defaults are on; override a key, or set it to false to remove it
+      -- move_down = "<C-j>",
+      -- paste_after = false,
+    },
+    -- keymaps = false, -- remove all default mappings
+  },
+}
+```
+
+```lua
+-- lualine
+sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine").path } }
+```
+
+**Prerequisite in your config:** add `yamlls` to `mason-lspconfig`'s `ensure_installed` and set up `vim.lsp.config("yamlls", { ... })` with the SchemaStore catalogue enabled. Also make sure `yaml` is in nvim-treesitter's `ensure_installed`. To use the `yq` features: `brew install yq`.
+
+## Milestones
+
+**Status (2026-11-26):** M0 and M1 are done: 161 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
+
+| # | Milestone | Scope | Done when |
+|---|---|---|---|
+| 0 ✅ | **Scaffold** | Repo layout, `setup()`, config validation, `keymaps.lua`, `yq.lua` detection, `:checkhealth nvim-yaml`, mini.test harness (`scripts/minimal_init.lua`, `tests/helpers.lua`, Makefile), stylua config, lazy.nvim `dir=` dev loop | `make test` passes a smoke test in a child Neovim; health check reports the parser, yamlls and yq correctly |
+| 1 ✅ | **Core + orientation (MVP)** | `ts.lua`, `path.lua`, cache, winbar/lualine path, `:YamlYankPath`, multi-doc index + `]]`/`[[`, `:YamlPaths` picker | Path is correct for every node in all fixtures; no visible lag on a 5k-line file |
+| 2 | **Motions + text objects** | §2, §3 | Each object/motion has tests covering nested maps, sequences of maps, flow style, comments |
+| 3 | **Editing helpers** | Smart newline, reindent-paste, move, `:YamlSet`, toggles | Round-trips: toggle twice gives the original text; move preserves comments |
+| 4 | **Sort + anchors** | `:YamlSort`, anchors/aliases navigation, rename, virtual text | Sort keeps comments attached; never moves an alias above its anchor |
+| 5 | **Diagnostics + schema** | Rule runner, rules in §6, `:YamlSchema`, schema statusline | No duplicates when yamlls is attached; each rule has positive and negative fixtures |
+| 6 | **yq features + extras** | `:YamlQuery`, `:YamlResolved`, `:YamlToJson!`, `:YamlPeek`, folding + ufo | Each yq command works with `yq` and shows the clear error without it (both tested) |
+| 7 | **Polish + release** | `doc/nvim-yaml.txt` with a Dependencies section and **[yq]** tags, README with feature/dependency table and GIFs, CI (GitHub Actions: stylua check + `make test` on stable/nightly, with and without `yq`), tag v0.1.0 | Installable from GitHub with lazy.nvim |
+
+Milestones 1–3 give most of the day-to-day value. If time runs short, release after M3.
+
+## Testing strategy
+
+**Framework: [mini.test](https://github.com/echasnovski/mini.nvim/blob/main/readmes/mini-test.md).**
+- **Isolation.** Each test set starts a clean child Neovim (`MiniTest.new_child_neovim()`) with `scripts/minimal_init.lua`. Your own config never leaks in, and a crash in one test can't affect another.
+- **Real input.** Tests drive the child with `child.type_keys()` and read state back with `child.lua_get()` and `child.api`. Text objects, motions and smart newline are tested by typing real keys, not by calling functions directly.
+- **Screenshots.** `child.get_screenshot()` with `MiniTest.expect.reference_screenshot()` checks the winbar, virtual text and floats. Reference screenshots live in `tests/screenshots/`. Delete one to regenerate it.
+- **Parametrised cases.** `MiniTest.new_set({ parametrize = { ... } })` runs one test against many fixture/cursor/expected rows. This suits the path and text-object tables.
+- **Running.**
+  - `make deps` clones mini.nvim and installs the `yaml` Tree-sitter parser into `deps/`. Neovim doesn't bundle the yaml parser, so CI needs this step too.
+  - `make test` runs `nvim --headless --noplugin -u scripts/minimal_init.lua -c "lua MiniTest.run()"`.
+  - `make test_file FILE=tests/test_path.lua` runs one file.
+  - Inside Neovim, `:lua MiniTest.run_file()` runs the current test file and shows the results.
+
+**What's tested**
+- **Unit**: `path.lua` string format and parse round-trips; `ts.lua` lookups against fixtures. Each case loads a fixture into the child, puts the cursor at a recorded position, and asserts on the result.
+- **Behavioural**: text objects and edits are typed in the child with `child.type_keys()`, and the buffer is compared with an expected fixture.
+- **UI**: screenshot tests for the winbar path, `doc N/M`, alias virtual text, and the peek float.
+- **Keymaps**: the defaults are applied only in `yaml` buffers; `false` removes a mapping; `keymaps = false` removes all of them.
+- **yq**: every `yq` command is tested twice: with a stub `yq` on the child's `PATH` and with `yq` missing (asserting the exact error message). The health check is tested against a fake mikefarah binary and a fake Python `yq`.
+- **Fixtures** (general YAML only): nested mappings and sequences, a multi-document file, anchors/aliases/merge keys, flow style, block scalars (`|`, `>`, chomping), comments everywhere, and edge cases (keys with dots, quoted keys, complex `? key`, empty values, a file with parse errors).
+- **Performance**: a generated 10k-line file; assert that a path lookup takes under 1 ms and a full lint run under 50 ms.
+
+## Risks and how they're handled
+| Risk | How it's handled |
+|---|---|
+| Templated YAML (`{{ … }}`, Jinja) produces Tree-sitter errors | No special-casing in v1. The general rule below covers it: features reduce gracefully on parse errors |
+| Tree-sitter error nodes while typing | Every feature treats `ERROR` nodes calmly: it falls back to an indentation heuristic for path and motions, skips structural edits in broken regions, and never throws |
+| Sorting loses comments or breaks anchors | Comments attach to the pair below them; check that every alias still comes after its anchor before writing; one undo step |
+| Default keymaps clash with the user's own | Buffer-local only, chosen to avoid core maps, each removable; listed in `:help nvim-yaml-keymaps` |
+| A global `<leader>y` mapping (often "yank to clipboard") gets a `timeoutlen` delay in YAML buffers | `:checkhealth` warns if `<leader>y` itself is mapped and suggests changing `keymaps.prefix` |
+| Python `yq` installed instead of mikefarah's | The health check and the first `yq` call detect it and say so instead of failing with an odd error |
+| Overlap with yamlls | `defer_to_yamlls` setting; the plugin never registers completion or hover |

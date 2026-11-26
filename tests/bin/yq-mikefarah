@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stub of mikefarah/yq v4: `--version` prints its banner, `sleep` hangs, anything else echoes stdin.
+case "$1" in
+  --version) echo "yq (https://github.com/mikefarah/yq/) version v4.44.3" ;;
+  sleep) exec sleep 5 ;;
+  fail) echo "Error: bad expression" >&2; exit 1 ;;
+  *) cat ;;
+esac
