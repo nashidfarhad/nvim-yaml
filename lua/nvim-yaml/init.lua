@@ -52,6 +52,29 @@ function M.attach(buf)
 
 	require("nvim-yaml.keymaps").apply(buf)
 	require("nvim-yaml.ui.winbar").attach(buf, group)
+
+	-- Vim's YAML indent re-indents a line when `:` is typed, which undoes the smart newline's
+	-- indent after `key: &anchor` and similar. Drop that trigger while the smart newline is on.
+	-- Done on InsertEnter because indent/yaml.vim may set 'indentkeys' after this ftplugin runs.
+	local resolved = require("nvim-yaml.keymaps").resolved()
+	local smart = vim.iter(resolved):any(function(m)
+		return m.name == "open_below" or m.name == "insert_newline"
+	end)
+	if smart then
+		vim.api.nvim_create_autocmd("InsertEnter", {
+			group = group,
+			buffer = buf,
+			callback = function()
+				local keys = vim.bo[buf].indentkeys
+				if keys:find("<:>", 1, true) then
+					if vim.b[buf].nvim_yaml_indentkeys == nil then
+						vim.b[buf].nvim_yaml_indentkeys = keys
+					end
+					vim.opt_local.indentkeys:remove("<:>")
+				end
+			end,
+		})
+	end
 end
 
 ---Undo `attach`. Runs from b:undo_ftplugin when the filetype changes.
@@ -65,6 +88,10 @@ function M.detach(buf)
 	require("nvim-yaml.keymaps").remove(buf)
 	require("nvim-yaml.ui.winbar").detach(buf)
 	require("nvim-yaml.cache").clear(buf)
+	if vim.b[buf].nvim_yaml_indentkeys then
+		vim.bo[buf].indentkeys = vim.b[buf].nvim_yaml_indentkeys
+		vim.b[buf].nvim_yaml_indentkeys = nil
+	end
 	vim.b[buf].nvim_yaml_attached = nil
 end
 

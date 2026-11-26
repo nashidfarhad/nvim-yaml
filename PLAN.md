@@ -90,18 +90,21 @@ Block structures that fill whole lines are selected linewise; anything sharing a
 Examples: `day` deletes a key with everything under it, `civ` changes a quoted string's contents, `dai` removes a list item (also from `[a, b, c]`, keeping the commas right).
 
 ### 4. Editing helpers
-- **Smart newline** (`o`, and `<CR>` in insert mode):
+- **Smart newline** (`o`, and `<CR>` in Insert mode):
   - after `- item`, starts the next line with `- `
-  - after `key:` with no value, indents one level
-  - an empty `- ` followed by `<CR>` removes the marker, like Markdown list continuation
-- **Reindent on paste**: in YAML buffers, `]p` / `[p` re-base a pasted block's indentation to the cursor's structural level, not its column. This is the same idea as the built-in `]p`, made aware of YAML structure.
-- **Move pair/item**: swaps the current key block or list item with its next or previous sibling, including its children and attached comments.
+  - after `- key: value`, lines up with `key` (another key of the same item)
+  - after `key:` with no value, or with only `|`/`>`, an anchor or a tag, indents one level
+  - an empty `- ` followed by `<CR>` removes the marker and dedents to the list's owner, like Markdown list continuation
+  - mid-line `<CR>`, comments and block-scalar text behave as usual. `<CR>` works alongside nvim-cmp, which wraps it and still confirms when its menu is open.
+  - While these keys are on, `<:>` is removed from 'indentkeys' in YAML buffers (and restored on detach). Vim's own YAML indent re-indents a line when `:` is typed, which would undo the smart indent after `key: &anchor`.
+- **Reindent on paste**: in YAML buffers, `]p` / `[p` re-base a linewise register's indentation to the YAML level, keeping relative indentation and turning tabs into spaces. `]p` goes one level in under `key:`, lines up with `key` under `- key: value` (or with the dash if the paste is a list item), and otherwise matches the current line. `[p` matches the current line. Charwise registers paste as usual. This is the same idea as the built-in `]p`, made aware of YAML structure.
+- **Move pair/item**: swaps the current key (with everything under it and the comment lines directly above) or list item with its next or previous sibling, re-indenting it to the slot it lands in. A lone key on a `- key:` line moves its whole item. Flow elements (`[a, b]`) swap in place. One undo step; takes a count.
 - **Sort keys**: `:YamlSort` sorts a selection or the current mapping. `:YamlSort!` sorts recursively. Comments stay attached to their keys, and anchors are checked so an alias never ends up before its anchor.
-- **Set by path**: `:YamlSet a.b[0].c value` creates missing intermediate mappings and sequences at the correct indentation, or updates the value if the path exists.
-- **Toggles** (on the node at the cursor):
-  - flow ↔ block style: `{a: 1, b: 2}` ↔ a block mapping, `[1, 2]` ↔ `- 1\n- 2`
-  - quote cycling: plain → `"double"` → `'single'` → plain, escaping safely
-  - multiline string style: plain ↔ `|` ↔ `>`, with `-`/`+` chomping
+- **Set by path**: `:YamlSet a.b[0].c value` sets the value at a path in the document under the cursor, replacing it (including a block below the key) if it exists. Missing keys are added at the end of their mapping at the right indentation, and a missing list index can only be the next one (append). The value is written as typed. Paths can't go through scalars or flow-style collections, and each refusal says why. Completes existing paths.
+- **Toggles** (on the node at the cursor). Each one keeps the data the same, is one undo step, and is undone automatically if it would cause a parse error:
+  - flow ↔ block style: `{a: 1, b: [x]}` ↔ a block mapping/list, for the value at the cursor or the collection the cursor is in. Keeps anchors and tags; quotes plain values that flow style can't hold. Refuses when comments or block scalars would be lost, and for a flow collection inside another flow collection.
+  - quote cycling: plain → `"double"` → `'single'` → plain, escaping safely. Skips single quotes for control characters, and skips plain when unquoting would turn a string into a number, bool, null or date (e.g. `'8080'`, `"no"`).
+  - multiline string style: quoted/plain → `|` → `>` → quoted/plain, choosing `-`/`+` chomping from the trailing newlines. A trailing comment moves to the block header and back. Refuses keys, flow style, and values whose first line starts with a space.
 - **Convert**: `:YamlToJson` / `:JsonToYaml` for the buffer or a range. YAML→JSON uses the built-in Tree-sitter converter; `:YamlToJson!` **[yq]** uses `yq` for exact conversion. JSON→YAML uses `vim.json.decode` plus a small pure-Lua emitter.
 
 ### 5. Anchors, aliases and merge keys
@@ -140,7 +143,7 @@ When yamlls is attached, the plugin hides any overlapping checks to avoid duplic
 
 ## Default keymaps
 
-All mappings are buffer-local to `yaml` buffers. They're set in `after/ftplugin/yaml.lua` and can be overridden or removed. Motions and text objects avoid built-in Neovim mappings, with `]p` / `[p` as the one deliberate exception: a YAML-aware version of the same idea. Command shortcuts all sit under `<leader>y` (`<Space>y` in your config). If which-key is installed, the group is registered as "YAML".
+All mappings are buffer-local to `yaml` buffers. They're set in `after/ftplugin/yaml.lua` and can be overridden or removed. Motions and text objects avoid built-in Neovim mappings. The deliberate exceptions are `o`, Insert-mode `<CR>` and `]p` / `[p`: YAML-aware versions of the same ideas. Command shortcuts all sit under `<leader>y` (`<Space>y` in your config). If which-key is installed, the group is registered as "YAML".
 
 | Default | Action | Why this key |
 |---|---|---|
@@ -148,6 +151,7 @@ All mappings are buffer-local to `yaml` buffers. They're set in `after/ftplugin/
 | `[u` / `]u` | parent key / first child | "up" / "under"; `]c` is the built-in diff motion |
 | `]-` / `[-` | next / previous list item | the `- ` marker; `]i` / `[i` are built in |
 | `]]` / `[[` | next / previous document | sections; `]d` / `[d` are diagnostics in 0.10+ |
+| `o`, `<CR>` (Insert) | smart newline | improves on the built-in |
 | `]p` / `[p` | structural reindent-paste | improves on the built-in |
 | `<M-j>` / `<M-k>` | move pair/item down / up | buffer-local, so it beats any global move-line maps |
 | `<leader>yp` | yank path | all shortcuts grouped under `<leader>y` |
@@ -244,7 +248,6 @@ return {
       defer_to_yamlls = true,
     },
     anchors = { virtual_text = true },
-    edit = { smart_newline = true },
     yq = { cmd = "yq", timeout_ms = 5000 },
     max_filesize = 1024 * 1024, -- bytes; heavier features off above this
     keymaps = {
@@ -267,14 +270,14 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 
 ## Milestones
 
-**Status (2026-11-27):** M0, M1 and M2 are done: 249 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
+**Status (2026-11-27):** M0–M3 are done: 319 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
 
 | # | Milestone | Scope | Done when |
 |---|---|---|---|
 | 0 ✅ | **Scaffold** | Repo layout, `setup()`, config validation, `keymaps.lua`, `yq.lua` detection, `:checkhealth nvim-yaml`, mini.test harness (`scripts/minimal_init.lua`, `tests/helpers.lua`, Makefile), stylua config, lazy.nvim `dir=` dev loop | `make test` passes a smoke test in a child Neovim; health check reports the parser, yamlls and yq correctly |
 | 1 ✅ | **Core + orientation (MVP)** | `ts.lua`, `path.lua`, cache, winbar/lualine path, `:YamlYankPath`, multi-doc index + `]]`/`[[`, `:YamlPaths` picker | Path is correct for every node in all fixtures; no visible lag on a 5k-line file |
 | 2 ✅ | **Motions + text objects** | §2, §3 | Each object/motion has tests covering nested maps, sequences of maps, flow style, comments |
-| 3 | **Editing helpers** | Smart newline, reindent-paste, move, `:YamlSet`, toggles | Round-trips: toggle twice gives the original text; move preserves comments |
+| 3 ✅ | **Editing helpers** | Smart newline, reindent-paste, move, `:YamlSet`, toggles | Round-trips: toggle twice gives the original text; move preserves comments |
 | 4 | **Sort + anchors** | `:YamlSort`, anchors/aliases navigation, rename, virtual text | Sort keeps comments attached; never moves an alias above its anchor |
 | 5 | **Diagnostics + schema** | Rule runner, rules in §6, `:YamlSchema`, schema statusline | No duplicates when yamlls is attached; each rule has positive and negative fixtures |
 | 6 | **yq features + extras** | `:YamlQuery`, `:YamlResolved`, `:YamlToJson!`, `:YamlPeek`, folding + ufo | Each yq command works with `yq` and shows the clear error without it (both tested) |

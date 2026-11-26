@@ -21,6 +21,26 @@ vim.api.nvim_create_user_command("YamlDocs", function()
 	end
 end, { desc = "Pick a YAML document and jump to it" })
 
+vim.api.nvim_create_user_command("YamlSet", function(args)
+	if require("nvim-yaml").check_buffer() then
+		require("nvim-yaml.edit.set").command(args.args)
+	end
+end, {
+	nargs = "+",
+	complete = function(arglead, cmdline)
+		return require("nvim-yaml.edit.set").complete(arglead, cmdline)
+	end,
+	desc = "Set a YAML value by path, creating missing keys",
+})
+
+for name, fn in pairs({ YamlToggleFlow = "flow", YamlCycleQuote = "quote", YamlCycleMultiline = "multiline" }) do
+	vim.api.nvim_create_user_command(name, function()
+		if require("nvim-yaml").check_buffer() then
+			require("nvim-yaml.edit.toggle")[fn]()
+		end
+	end, { desc = "nvim-yaml: " .. fn .. " toggle" })
+end
+
 local group = vim.api.nvim_create_augroup("nvim-yaml", { clear = true })
 vim.api.nvim_create_autocmd("ColorScheme", {
 	group = group,

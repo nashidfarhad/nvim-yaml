@@ -38,6 +38,15 @@ M.defaults = {
 		-- Text objects: kind = letter, mapped as i<letter> and a<letter> in Visual and Operator-pending
 		-- mode. Set a kind to false to remove it, or `textobjects = false` to remove them all.
 		textobjects = { key = "k", value = "v", pair = "y", item = "i", collection = "m" },
+		open_below = "o", -- smart `o`
+		insert_newline = "<CR>", -- smart <CR> in Insert mode
+		move_down = "<M-j>",
+		move_up = "<M-k>",
+		paste_below = "]p",
+		paste_above = "[p",
+		toggle_flow = "<prefix>t",
+		cycle_quote = "<prefix>q",
+		cycle_multiline = "<prefix>m",
 		yank_path = "<prefix>p",
 		paths = "<prefix>f",
 		docs = "<prefix>d",

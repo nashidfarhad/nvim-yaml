@@ -16,7 +16,7 @@ end
 
 ---Actions that can be mapped. Keys of `config.keymaps` (other than `prefix` and `textobjects`)
 ---must be one of these.
----@type table<string, { modes: string[], desc: string, fn: fun() }>
+---@type table<string, { modes: string[], desc: string, fn: fun(): string?, expr: boolean? }>
 M.actions = {
 	next_doc = motion("Next YAML document", function(n)
 		require("nvim-yaml.docs").jump(1, n)
@@ -42,6 +42,71 @@ M.actions = {
 	prev_item = motion("Previous YAML list item", function(n)
 		require("nvim-yaml.motions").sibling_item(-1, n)
 	end),
+	open_below = {
+		modes = { "n" },
+		expr = true,
+		desc = "Open a YAML-aware line below",
+		fn = function()
+			return require("nvim-yaml.edit.newline").open_below()
+		end,
+	},
+	insert_newline = {
+		modes = { "i" },
+		expr = true,
+		desc = "YAML-aware newline",
+		fn = function()
+			return require("nvim-yaml.edit.newline").insert_newline()
+		end,
+	},
+	move_down = {
+		modes = { "n" },
+		desc = "Move YAML key/item down",
+		fn = function()
+			require("nvim-yaml.edit.move").move(1, vim.v.count1)
+		end,
+	},
+	move_up = {
+		modes = { "n" },
+		desc = "Move YAML key/item up",
+		fn = function()
+			require("nvim-yaml.edit.move").move(-1, vim.v.count1)
+		end,
+	},
+	paste_below = {
+		modes = { "n" },
+		desc = "Paste below at the YAML level",
+		fn = function()
+			require("nvim-yaml.edit.reindent").paste(true)
+		end,
+	},
+	paste_above = {
+		modes = { "n" },
+		desc = "Paste above at the YAML level",
+		fn = function()
+			require("nvim-yaml.edit.reindent").paste(false)
+		end,
+	},
+	toggle_flow = {
+		modes = { "n" },
+		desc = "Toggle YAML flow/block style",
+		fn = function()
+			require("nvim-yaml.edit.toggle").flow()
+		end,
+	},
+	cycle_quote = {
+		modes = { "n" },
+		desc = "Cycle YAML quote style",
+		fn = function()
+			require("nvim-yaml.edit.toggle").quote()
+		end,
+	},
+	cycle_multiline = {
+		modes = { "n" },
+		desc = "Cycle YAML string style (| >)",
+		fn = function()
+			require("nvim-yaml.edit.toggle").multiline()
+		end,
+	},
 	yank_path = {
 		modes = { "n" },
 		desc = "Yank YAML path",
@@ -79,7 +144,8 @@ M.textobjects = {
 ---@field lhs string
 ---@field modes string[]
 ---@field desc string
----@field fn fun()
+---@field fn fun(): string?
+---@field expr boolean?
 
 ---All keymaps for the current config (removed ones left out), sorted by name then lhs.
 ---@return NvimYamlKeymap[]
@@ -98,6 +164,7 @@ function M.resolved()
 				modes = action.modes,
 				desc = action.desc,
 				fn = action.fn,
+				expr = action.expr,
 			}
 		end
 	end
@@ -133,7 +200,7 @@ function M.apply(buf)
 	M.remove(buf)
 	local applied = {}
 	for _, map in ipairs(M.resolved()) do
-		vim.keymap.set(map.modes, map.lhs, map.fn, { buffer = buf, desc = map.desc, silent = true })
+		vim.keymap.set(map.modes, map.lhs, map.fn, { buffer = buf, desc = map.desc, silent = true, expr = map.expr })
 		applied[#applied + 1] = { modes = map.modes, lhs = map.lhs }
 	end
 	vim.b[buf].nvim_yaml_keymaps = applied

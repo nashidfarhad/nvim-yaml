@@ -2,7 +2,7 @@
 
 Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the Tree-sitter `yaml` parser and works alongside `yaml-language-server`.
 
-> Early development: milestones 0–2 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
+> Early development: milestones 0–3 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
 
 ## What works now
 
@@ -12,6 +12,11 @@ Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the
 - **`:YamlPaths`** fuzzy-finds every value path (`spec.replicas = 3`) and jumps to it. **`:YamlDocs`** does the same for documents. Both use Telescope, with a preview, when it's installed, and `vim.ui.select` otherwise.
 - **Motions:** `]k` / `[k` sibling keys, `[u` / `]u` parent / first child, `]-` / `[-` list items. They take a count and work with operators and in Visual mode.
 - **Text objects:** `ik`/`ak` key, `iv`/`av` value, `iy`/`ay` key–value pair, `ii`/`ai` list item, `im`/`am` enclosing mapping or sequence (a count goes up levels). Examples: `day` deletes a key with everything under it, `civ` changes inside quotes, `dai` removes a list item.
+- **Smart newline:** `o` and Insert-mode `<CR>` continue `- ` lists, indent after `key:`, line up with `key` after `- key: value`, and on an empty `- ` remove the marker. While they're on, `<:>` is taken out of 'indentkeys' so Vim's YAML indent doesn't undo them when you type `:`.
+- **`]p` / `[p`** paste a linewise register at the YAML level instead of its original indentation.
+- **`<M-j>` / `<M-k>`** move the key (with its children and comments) or list item down / up.
+- **`:YamlSet a.b[0].c value`** sets a value by path, creating missing keys at the right indentation.
+- **Toggles:** `<leader>yt` inline `{…}` ↔ block style, `<leader>yq` quote style, `<leader>ym` `|` / `>` multiline strings (also `:YamlToggleFlow`, `:YamlCycleQuote`, `:YamlCycleMultiline`). They never change the data: when a style can't hold the value they say why and leave it.
 - **lualine:** `require("nvim-yaml.integrations.lualine").path` and `.doc`.
 - **`:checkhealth nvim-yaml`** checks the parser, the config, yq, yamlls and keymap clashes.
 
@@ -36,6 +41,10 @@ It needs the Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter.
 | `[u` / `]u` | parent key / first child |
 | `]-` / `[-` | next / previous list item |
 | `ik ak iv av iy ay ii ai im am` | text objects (Visual and Operator-pending) |
+| `o`, `<CR>` (Insert) | smart newline |
+| `]p` / `[p` | paste at the YAML level |
+| `<M-j>` / `<M-k>` | move key/item down / up |
+| `<leader>yt` / `yq` / `ym` | toggle flow/block, quotes, multiline |
 | `<leader>yp` | copy path |
 | `<leader>yf` | find path |
 | `<leader>yd` | find document |
