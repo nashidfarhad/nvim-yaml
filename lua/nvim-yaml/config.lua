@@ -29,6 +29,15 @@ M.defaults = {
 		prefix = "<leader>y",
 		next_doc = "]]",
 		prev_doc = "[[",
+		next_key = "]k",
+		prev_key = "[k",
+		parent = "[u",
+		child = "]u",
+		next_item = "]-",
+		prev_item = "[-",
+		-- Text objects: kind = letter, mapped as i<letter> and a<letter> in Visual and Operator-pending
+		-- mode. Set a kind to false to remove it, or `textobjects = false` to remove them all.
+		textobjects = { key = "k", value = "v", pair = "y", item = "i", collection = "m" },
 		yank_path = "<prefix>p",
 		paths = "<prefix>f",
 		docs = "<prefix>d",
@@ -86,7 +95,17 @@ function M.validate(c)
 	if type(c.keymaps) == "table" then
 		vim.validate("keymaps.prefix", c.keymaps.prefix, "string")
 		for name, lhs in pairs(c.keymaps) do
-			if name ~= "prefix" and lhs ~= false and type(lhs) ~= "string" then
+			if name == "textobjects" then
+				vim.validate("keymaps.textobjects", lhs, { "table", "boolean" })
+				if lhs == true then
+					error("keymaps.textobjects: expected a table or false, got true", 0)
+				end
+				for kind, letter in pairs(lhs or {}) do
+					if letter ~= false and (type(letter) ~= "string" or vim.fn.strchars(letter) ~= 1) then
+						error(("keymaps.textobjects.%s: expected a single character or false"):format(kind), 0)
+					end
+				end
+			elseif name ~= "prefix" and lhs ~= false and type(lhs) ~= "string" then
 				error(("keymaps.%s: expected a string or false, got %s"):format(name, type(lhs)), 0)
 			end
 		end
@@ -104,10 +123,17 @@ function M.setup(opts)
 		end
 	end
 	if type(opts.keymaps) == "table" then
-		local actions = require("nvim-yaml.keymaps").actions
+		local km = require("nvim-yaml.keymaps")
 		for name in pairs(opts.keymaps) do
-			if name ~= "prefix" and not actions[name] then
+			if name ~= "prefix" and name ~= "textobjects" and not km.actions[name] then
 				vim.notify(("nvim-yaml: unknown keymap '%s' (ignored)"):format(name), vim.log.levels.WARN)
+			end
+		end
+		if type(opts.keymaps.textobjects) == "table" then
+			for kind in pairs(opts.keymaps.textobjects) do
+				if not km.textobjects[kind] then
+					vim.notify(("nvim-yaml: unknown text object '%s' (ignored)"):format(kind), vim.log.levels.WARN)
+				end
 			end
 		end
 	end

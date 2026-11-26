@@ -70,22 +70,24 @@ The name is close to `cuducos/yaml.nvim`, so the README will say clearly how the
 - **Peek**: `:YamlPeek <path>` shows the value at a path in a float without moving the cursor.
 
 ### 2. Navigation (motions)
-All motions take a count and are added to the jumplist. Keys are listed in [Default keymaps](#default-keymaps).
-- next / previous sibling key
-- parent key, first child key
-- next / previous list item in the same sequence
+All motions take a count, are added to the jumplist, and work in Visual and Operator-pending mode. Keys are listed in [Default keymaps](#default-keymaps). When there's nowhere to go, the cursor stays put.
+- next / previous sibling key. Going back first goes to the start of the current key, like `b`. In a list, the siblings are those of the key that owns the list.
+- parent key: one level up. For `q` in `- q: 1` that's the list's key, not its own dash. First child key: one level down.
+- next / previous list item in the same sequence (block or flow)
 - next / previous document
 
 ### 3. Text objects
 | Object | Selects |
 |---|---|
 | `ik` / `ak` | key (`ak` includes the `:`) |
-| `iv` / `av` | value (`av` includes nested block/children) |
-| `iy` / `ay` | the whole key–value pair; `ay` includes preceding comment lines |
-| `ii` / `ai` | sequence item (`ai` includes the `- ` marker) |
-| `im` / `am` | the enclosing mapping or sequence |
+| `iv` / `av` | value. `iv` is inside quotes; `av` adds the quotes, anchor/tag and the space after `:`. For a block below its key (children, or a `\|` scalar's lines) both select those lines; `av` on a block scalar adds its `\|` indicator |
+| `iy` / `ay` | the whole key–value pair; `ay` adds the comment lines above it, or the `, ` next to it in flow style |
+| `ii` / `ai` | sequence item: `ii` is its value; `ai` includes the `- ` marker, or the `, ` next to it in flow style |
+| `im` / `am` | the enclosing mapping or sequence; `am` adds the key line that owns it, or the brackets in flow style. A count goes up that many levels |
 
-Examples: `day` deletes a key with everything under it, `cav` replaces a value and its subtree, `yai` yanks a list item.
+Block structures that fill whole lines are selected linewise; anything sharing a line (like `q: 2` in `- q: 2`) is charwise. With no match, a pending operator is cancelled and Visual mode is kept.
+
+Examples: `day` deletes a key with everything under it, `civ` changes a quoted string's contents, `dai` removes a list item (also from `[a, b, c]`, keeping the commas right).
 
 ### 4. Editing helpers
 - **Smart newline** (`o`, and `<CR>` in insert mode):
@@ -265,13 +267,13 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 
 ## Milestones
 
-**Status (2026-11-26):** M0 and M1 are done: 161 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
+**Status (2026-11-27):** M0, M1 and M2 are done: 249 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
 
 | # | Milestone | Scope | Done when |
 |---|---|---|---|
 | 0 ✅ | **Scaffold** | Repo layout, `setup()`, config validation, `keymaps.lua`, `yq.lua` detection, `:checkhealth nvim-yaml`, mini.test harness (`scripts/minimal_init.lua`, `tests/helpers.lua`, Makefile), stylua config, lazy.nvim `dir=` dev loop | `make test` passes a smoke test in a child Neovim; health check reports the parser, yamlls and yq correctly |
 | 1 ✅ | **Core + orientation (MVP)** | `ts.lua`, `path.lua`, cache, winbar/lualine path, `:YamlYankPath`, multi-doc index + `]]`/`[[`, `:YamlPaths` picker | Path is correct for every node in all fixtures; no visible lag on a 5k-line file |
-| 2 | **Motions + text objects** | §2, §3 | Each object/motion has tests covering nested maps, sequences of maps, flow style, comments |
+| 2 ✅ | **Motions + text objects** | §2, §3 | Each object/motion has tests covering nested maps, sequences of maps, flow style, comments |
 | 3 | **Editing helpers** | Smart newline, reindent-paste, move, `:YamlSet`, toggles | Round-trips: toggle twice gives the original text; move preserves comments |
 | 4 | **Sort + anchors** | `:YamlSort`, anchors/aliases navigation, rename, virtual text | Sort keeps comments attached; never moves an alias above its anchor |
 | 5 | **Diagnostics + schema** | Rule runner, rules in §6, `:YamlSchema`, schema statusline | No duplicates when yamlls is attached; each rule has positive and negative fixtures |

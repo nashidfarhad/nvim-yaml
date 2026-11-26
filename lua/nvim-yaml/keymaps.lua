@@ -2,23 +2,46 @@
 
 local M = {}
 
----Actions that can be mapped. Keys of `config.keymaps` (other than `prefix`) must be one of these.
+local NXO = { "n", "x", "o" }
+
+local function motion(desc, fn)
+	return {
+		modes = NXO,
+		desc = desc,
+		fn = function()
+			fn(vim.v.count1)
+		end,
+	}
+end
+
+---Actions that can be mapped. Keys of `config.keymaps` (other than `prefix` and `textobjects`)
+---must be one of these.
 ---@type table<string, { modes: string[], desc: string, fn: fun() }>
 M.actions = {
-	next_doc = {
-		modes = { "n", "x", "o" },
-		desc = "Next YAML document",
-		fn = function()
-			require("nvim-yaml.docs").jump(1, vim.v.count1)
-		end,
-	},
-	prev_doc = {
-		modes = { "n", "x", "o" },
-		desc = "Previous YAML document",
-		fn = function()
-			require("nvim-yaml.docs").jump(-1, vim.v.count1)
-		end,
-	},
+	next_doc = motion("Next YAML document", function(n)
+		require("nvim-yaml.docs").jump(1, n)
+	end),
+	prev_doc = motion("Previous YAML document", function(n)
+		require("nvim-yaml.docs").jump(-1, n)
+	end),
+	next_key = motion("Next YAML key", function(n)
+		require("nvim-yaml.motions").sibling_key(1, n)
+	end),
+	prev_key = motion("Previous YAML key", function(n)
+		require("nvim-yaml.motions").sibling_key(-1, n)
+	end),
+	parent = motion("Parent YAML key", function(n)
+		require("nvim-yaml.motions").parent(n)
+	end),
+	child = motion("First child YAML key", function(n)
+		require("nvim-yaml.motions").child(n)
+	end),
+	next_item = motion("Next YAML list item", function(n)
+		require("nvim-yaml.motions").sibling_item(1, n)
+	end),
+	prev_item = motion("Previous YAML list item", function(n)
+		require("nvim-yaml.motions").sibling_item(-1, n)
+	end),
 	yank_path = {
 		modes = { "n" },
 		desc = "Yank YAML path",
@@ -42,8 +65,24 @@ M.actions = {
 	},
 }
 
----Resolved { action = lhs } for the current config (false entries removed).
----@return table<string, string>
+---Text object kinds, in `keymaps.textobjects`: kind = letter (mapped as i<letter> and a<letter>).
+M.textobjects = {
+	key = "YAML key",
+	value = "YAML value",
+	pair = "YAML key-value pair",
+	item = "YAML list item",
+	collection = "YAML mapping/sequence",
+}
+
+---@class NvimYamlKeymap
+---@field name string action name, or "textobjects.<kind>"
+---@field lhs string
+---@field modes string[]
+---@field desc string
+---@field fn fun()
+
+---All keymaps for the current config (removed ones left out), sorted by name then lhs.
+---@return NvimYamlKeymap[]
 function M.resolved()
 	local km = require("nvim-yaml.config").get().keymaps
 	if km == false then
@@ -51,10 +90,41 @@ function M.resolved()
 	end
 	local out = {}
 	for name, lhs in pairs(km) do
-		if name ~= "prefix" and lhs and M.actions[name] then
-			out[name] = (lhs:gsub("<prefix>", km.prefix))
+		local action = M.actions[name]
+		if action and lhs then
+			out[#out + 1] = {
+				name = name,
+				lhs = (lhs:gsub("<prefix>", km.prefix)),
+				modes = action.modes,
+				desc = action.desc,
+				fn = action.fn,
+			}
 		end
 	end
+	if km.textobjects then
+		for kind, letter in pairs(km.textobjects) do
+			if letter and M.textobjects[kind] then
+				for _, ia in ipairs({ "i", "a" }) do
+					local around = ia == "a"
+					out[#out + 1] = {
+						name = "textobjects." .. kind,
+						lhs = ia .. letter,
+						modes = { "x", "o" },
+						desc = (around and "Around " or "Inner ") .. M.textobjects[kind],
+						fn = function()
+							require("nvim-yaml.textobjects").run(kind, around)
+						end,
+					}
+				end
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.name ~= b.name then
+			return a.name < b.name
+		end
+		return a.lhs > b.lhs -- i before a
+	end)
 	return out
 end
 
@@ -62,10 +132,9 @@ end
 function M.apply(buf)
 	M.remove(buf)
 	local applied = {}
-	for name, lhs in pairs(M.resolved()) do
-		local action = M.actions[name]
-		vim.keymap.set(action.modes, lhs, action.fn, { buffer = buf, desc = action.desc, silent = true })
-		applied[#applied + 1] = { modes = action.modes, lhs = lhs }
+	for _, map in ipairs(M.resolved()) do
+		vim.keymap.set(map.modes, map.lhs, map.fn, { buffer = buf, desc = map.desc, silent = true })
+		applied[#applied + 1] = { modes = map.modes, lhs = map.lhs }
 	end
 	vim.b[buf].nvim_yaml_keymaps = applied
 

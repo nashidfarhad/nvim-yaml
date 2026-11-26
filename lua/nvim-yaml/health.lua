@@ -76,12 +76,17 @@ function M.check()
 	if km == false then
 		h.info("Default keymaps are off (`keymaps = false`)")
 	else
-		local resolved = require("nvim-yaml.keymaps").resolved()
-		local names = vim.tbl_keys(resolved)
-		table.sort(names)
+		local by_name, order = {}, {}
+		for _, map in ipairs(require("nvim-yaml.keymaps").resolved()) do
+			if not by_name[map.name] then
+				by_name[map.name] = {}
+				order[#order + 1] = map.name
+			end
+			table.insert(by_name[map.name], map.lhs)
+		end
 		local lines = {}
-		for _, name in ipairs(names) do
-			lines[#lines + 1] = ("%s → %s"):format(resolved[name], name)
+		for _, name in ipairs(order) do
+			lines[#lines + 1] = ("%s → %s"):format(table.concat(by_name[name], "/"), name)
 		end
 		h.ok("Buffer-local keymaps in YAML buffers: " .. table.concat(lines, ", "))
 		local global = vim.fn.maparg(km.prefix, "n")

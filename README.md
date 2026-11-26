@@ -2,7 +2,7 @@
 
 Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the Tree-sitter `yaml` parser and works alongside `yaml-language-server`.
 
-> Early development: milestones 0–1 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
+> Early development: milestones 0–2 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
 
 ## What works now
 
@@ -10,6 +10,8 @@ Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the
 - **`:YamlYankPath [dot|jq|bracket]`** copies the path to the `+` register.
 - **`]]` / `[[`** jump to the next / previous document. They take a count and work in visual and operator-pending modes.
 - **`:YamlPaths`** fuzzy-finds every value path (`spec.replicas = 3`) and jumps to it. **`:YamlDocs`** does the same for documents. Both use Telescope, with a preview, when it's installed, and `vim.ui.select` otherwise.
+- **Motions:** `]k` / `[k` sibling keys, `[u` / `]u` parent / first child, `]-` / `[-` list items. They take a count and work with operators and in Visual mode.
+- **Text objects:** `ik`/`ak` key, `iv`/`av` value, `iy`/`ay` key–value pair, `ii`/`ai` list item, `im`/`am` enclosing mapping or sequence (a count goes up levels). Examples: `day` deletes a key with everything under it, `civ` changes inside quotes, `dai` removes a list item.
 - **lualine:** `require("nvim-yaml.integrations.lualine").path` and `.doc`.
 - **`:checkhealth nvim-yaml`** checks the parser, the config, yq, yamlls and keymap clashes.
 
@@ -30,11 +32,15 @@ It needs the Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter.
 | Key | Action |
 |---|---|
 | `]]` / `[[` | next / previous document |
+| `]k` / `[k` | next / previous sibling key |
+| `[u` / `]u` | parent key / first child |
+| `]-` / `[-` | next / previous list item |
+| `ik ak iv av iy ay ii ai im am` | text objects (Visual and Operator-pending) |
 | `<leader>yp` | copy path |
 | `<leader>yf` | find path |
 | `<leader>yd` | find document |
 
-Change the prefix with `keymaps = { prefix = "<localleader>" }`. Remove a mapping with `keymaps = { docs = false }`, or all of them with `keymaps = false`.
+Change the prefix with `keymaps = { prefix = "<localleader>" }`. Remove a mapping with `keymaps = { docs = false }`, or all of them with `keymaps = false`. Text objects use one letter each: `keymaps = { textobjects = { pair = "p", item = false } }` maps `ip`/`ap` and removes `ii`/`ai`; `textobjects = false` removes them all.
 
 ## Options
 

@@ -40,6 +40,20 @@ function M.root(buf)
 	return trees and trees[1] and trees[1]:root() or nil
 end
 
+---Column `col` moved to the first non-blank character if it's in the indentation.
+---@param buf integer
+---@param row integer 0-based
+---@param col integer 0-based
+---@return integer
+function M.snap(buf, row, col)
+	local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
+	local first = line:find("%S")
+	if first and col < first - 1 then
+		return first - 1
+	end
+	return col
+end
+
 ---Smallest named node at (row, col), both 0-based. If the cursor is in the
 ---indentation, the first non-blank character of the line is used instead.
 ---@param buf integer
@@ -51,11 +65,7 @@ function M.node_at(buf, row, col)
 	if not root then
 		return nil
 	end
-	local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
-	local first = line:find("%S")
-	if first and col < first - 1 then
-		col = first - 1
-	end
+	col = M.snap(buf, row, col)
 	return root:named_descendant_for_range(row, col, row, col)
 end
 
@@ -241,6 +251,84 @@ function M.iter_pairs(map, buf)
 		end
 		return pair, M.key_text(pair, buf), pair:field("value")[1]
 	end
+end
+
+---The value node (flow_node/block_node) of a pair or sequence item, or nil if it has none.
+---A flow-sequence item is its own value; a flow_pair item returns its pair value.
+---@param node TSNode pair or item
+---@return TSNode?
+function M.value_of(node)
+	local t = node:type()
+	if M.PAIRS[t] then
+		return node:field("value")[1]
+	elseif t == "block_sequence_item" then
+		for c in node:iter_children() do
+			if c:named() and c:type() ~= "comment" then
+				return c
+			end
+		end
+		return nil
+	end
+	return node
+end
+
+---Is `node` a structural element: a pair or a sequence item?
+---@param node TSNode
+---@return boolean
+function M.is_element(node)
+	return M.PAIRS[node:type()] ~= nil or M.is_item(node)
+end
+
+---Is `node` a collection: a mapping or a sequence?
+---@param node TSNode
+---@return boolean
+function M.is_collection(node)
+	local t = node:type()
+	return M.MAPPINGS[t] ~= nil or M.SEQUENCES[t] ~= nil
+end
+
+---Nearest ancestor-or-self of `node` that matches `pred`, stopping at the document.
+---@param node TSNode?
+---@param pred fun(n: TSNode): boolean
+---@return TSNode?
+function M.up(node, pred)
+	while node do
+		local t = node:type()
+		if t == "document" or t == "stream" then
+			return nil
+		end
+		if pred(node) then
+			return node
+		end
+		node = node:parent()
+	end
+	return nil
+end
+
+---The elements (pairs or items) of a collection, in order.
+---@param coll TSNode
+---@return TSNode[]
+function M.elements(coll)
+	local out = {}
+	for child in coll:iter_children() do
+		if child:named() and child:type() ~= "comment" and (M.PAIRS[child:type()] or M.is_item(child)) then
+			out[#out + 1] = child
+		end
+	end
+	return out
+end
+
+---First anonymous child of `node` with type `t` (e.g. ":" in a pair, "-" in an item).
+---@param node TSNode
+---@param t string
+---@return TSNode?
+function M.token(node, t)
+	for child in node:iter_children() do
+		if not child:named() and child:type() == t then
+			return child
+		end
+	end
+	return nil
 end
 
 ---The document nodes of the stream, in order.
