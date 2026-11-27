@@ -1,0 +1,7 @@
+# Line 4 is indented by 3 spaces instead of 2, so this file doesn't parse.
+server:
+  host: localhost
+   port: 8080
+  tls:
+    enabled: true
+    cert: /etc/ssl/shop.pem

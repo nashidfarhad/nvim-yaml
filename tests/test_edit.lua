@@ -134,6 +134,23 @@ T["paste"]["]p after - key: value lines up with the key, or the dash for an item
 	eq(paste({ "env:", "  - name: A" }, 2, { "- name: B" }, "]p"), { "env:", "  - name: A", "  - name: B" })
 end
 
+T["paste"]["]p of a list item below an item's last line adds the next item"] = function()
+	child.yaml({ "dbs:", "  - name: a", "    port: 1", "  - name: b", "    port: 2", "z: 0" })
+	child.fn.setreg('"', { "- name: c", "  port: 3" }, "V")
+	at(3, 4)
+	child.type_keys("]p")
+	eq(
+		buf_lines(),
+		{ "dbs:", "  - name: a", "    port: 1", "  - name: c", "    port: 3", "  - name: b", "    port: 2", "z: 0" }
+	)
+	eq(has_error(), false)
+	-- a mapping pasted there still lines up with the line (another key of the item)
+	child.fn.setreg('"', { "host: x" }, "V")
+	at(7, 4)
+	child.type_keys("]p")
+	eq(child.api.nvim_buf_get_lines(0, 7, 8, false), { "    host: x" })
+end
+
 T["paste"]["[p pastes at the current level"] = function()
 	eq(paste({ "a:", "  b: 1" }, 2, { "x: 0" }, "[p"), { "a:", "  x: 0", "  b: 1" })
 end
@@ -236,6 +253,14 @@ T[":YamlSet"]["creates missing keys at the right indentation"] = function()
 	eq(pos(), { 5, 6 })
 end
 
+T[":YamlSet"]["adds keys before the comment and blank lines that follow a mapping"] = function()
+	child.yaml({ "a:", "  b: 1", "", "# about z", "z:", "  y: 2" })
+	child.cmd("YamlSet a.c 3")
+	eq(buf_lines(), { "a:", "  b: 1", "  c: 3", "", "# about z", "z:", "  y: 2" })
+	child.cmd("YamlSet a.d.e 4")
+	eq(buf_lines(), { "a:", "  b: 1", "  c: 3", "  d:", "    e: 4", "", "# about z", "z:", "  y: 2" })
+end
+
 T[":YamlSet"]["creates under an empty key"] = function()
 	child.yaml({ "a:", "b: 2" })
 	child.cmd("YamlSet a.x 1")
@@ -309,6 +334,16 @@ T["flow/block"]["block mapping → flow and back"] = function()
 	eq(toggle_flow(block, 1, 0), { "a: {b: 1, c: [x, {y: 2}]}", "z: 0" })
 	child.cmd("YamlToggleFlow")
 	eq(buf_lines(), block)
+end
+
+T["flow/block"]["a block followed by comment lines converts, and the comments stay"] = function()
+	local block = { "a:", "  b: 1", "  c: 2", "", "# about z", "z: 0" }
+	eq(toggle_flow(block, 1, 0), { "a: {b: 1, c: 2}", "", "# about z", "z: 0" })
+	child.cmd("YamlToggleFlow")
+	eq(buf_lines(), block)
+	-- a comment inside the block is still kept by refusing
+	eq(toggle_flow({ "a:", "  b: 1 # one", "  c: 2", "# about z", "z: 0" }, 1, 0)[2], "  b: 1 # one")
+	eq(messages():find("comments inside would be lost", 1, true) ~= nil, true)
 end
 
 T["flow/block"]["cursor inside a flow collection converts that collection"] = function()

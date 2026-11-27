@@ -1,0 +1,8 @@
+# Pick the schema with :YamlSchema (needs yaml-language-server) or :YamlSchema!.
+name: shop-web
+replicas: many
+port: 80800
+env:
+  REGION: eu-west-1
+  DEBUG: true
+colour: blue

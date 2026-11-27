@@ -41,6 +41,12 @@ T["rules"]["syntax"] = function()
 	eq(lint({ "a:", "  b: [1, 2", "c: 3" }, { "syntax" }), { "2:5 syntax" })
 end
 
+T["rules"]["syntax errors are placed after the comments above them"] = function()
+	local out = lint({ "# about the server", "server:", "\thost: x", "  port: 1" }, { "syntax" })
+	eq(#out >= 1, true)
+	eq(out[1]:match("^(%d+):") ~= "1", true)
+end
+
 T["rules"]["duplicate_keys"] = function()
 	eq(messages_of({ "a: 1", "b:", "  x: 1", "  x: 2", "a: 3", "f: {k: 1, k: 2}" }, "duplicate_keys"), {
 		"Duplicate key `x` (first on line 3)",

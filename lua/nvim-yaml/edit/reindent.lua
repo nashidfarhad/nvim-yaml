@@ -4,6 +4,8 @@
 ---   ]p  under `key:` (or `key: |`, an empty `-`): one level in
 ---       under `- key: value`: lined up with `key`, or with the dash if the paste is a list item
 ---       under `- value`: lined up with the dash (another item)
+---       under the last line of a list item, when the paste is a list item: lined up with
+---       that item's dash (the next item)
 ---       otherwise: at the current line's level
 ---   [p  at the current line's level
 --- Tabs in the register's indentation become spaces. Charwise and blockwise registers paste as usual.
@@ -11,6 +13,20 @@
 local M = {}
 
 local newline = require("nvim-yaml.edit.newline")
+local ts = require("nvim-yaml.ts")
+
+---Dash column of the innermost list item whose last line is `row`.
+local function item_ending_at(buf, row, l)
+	local last_row = require("nvim-yaml.edit.move").last_row
+	local n = ts.node_at(buf, row, #l:match("^ *"))
+	while n do
+		if n:type() == "block_sequence_item" and last_row(n) == row then
+			local _, c = n:start()
+			return c
+		end
+		n = n:parent()
+	end
+end
 
 local function indent_of(s, sw)
 	local ws = s:match("^[ \t]*")
@@ -42,6 +58,12 @@ function M.target_indent(buf, row, below, lines)
 		if p:match("%S") then
 			pasted_item = p:match("^%s*%-%s") ~= nil or p:match("^%s*%-$") ~= nil
 			break
+		end
+	end
+	if pasted_item then
+		local ok, dash = pcall(item_ending_at, buf, row, l)
+		if ok and dash then
+			return dash -- the next item of that list
 		end
 	end
 	local ok, plan = pcall(newline.plan, buf, row, l)

@@ -6,6 +6,8 @@ Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the
 
 Full documentation: `:help nvim-yaml` ([doc/nvim-yaml.txt](doc/nvim-yaml.txt)).
 
+To try it by hand, [playground/](playground/README.md) has sample files and step-by-step tutorials for every feature.
+
 ## A quick look
 
 The bar at the bottom of each recording names what's being shown, with the keys just pressed on the right.
@@ -51,13 +53,61 @@ Everything needs only the Tree-sitter `yaml` parser unless the last column says 
 | yq expressions; view with aliases expanded; JSON through yq | `:YamlQuery[!]`, `:YamlResolved`, `:YamlToJson!` | **yq v4** (mikefarah) |
 | Statusline components: path, document, schema | `require("nvim-yaml.integrations.lualine")` | lualine |
 
-Without yq, the yq commands say what's missing and how to install it, and change nothing. Without yaml-language-server, `:YamlSchema` says it isn't attached and suggests `:YamlSchema!`, which writes a schema modeline from your own schema list instead. `:checkhealth nvim-yaml` shows what's found.
-
 The built-in diagnostics flag: syntax errors, duplicate keys, tabs, mixed indentation steps, values YAML 1.1 reads as booleans (`country: no`), numbers that change (`3.10`, `0755`, `1e3`, `1:30`), `- image:nginx` missing its space, undefined/duplicate/unused anchors, trailing whitespace and a missing final newline. The ones yaml-language-server also checks are left to it while it's attached.
+
+## Dependencies
+
+`:checkhealth nvim-yaml` shows which of these it finds.
+
+### Required
+
+| What | Why | How to get it |
+|---|---|---|
+| Neovim 0.11+ | The oldest version supported and tested in CI | |
+| Tree-sitter `yaml` parser | Everything: nvim-yaml reads the YAML through it. Without it, nvim-yaml warns once and stays off | See below |
+
+Neovim doesn't ship the `yaml` parser, so it has to be installed. Any of these works, because nvim-yaml only needs a `parser/yaml.so` on `'runtimepath'`:
+
+- **nvim-treesitter, `main` branch (the default).** `:TSInstall yaml`. This branch compiles parsers itself, so it needs Neovim 0.12+, the [tree-sitter CLI](https://github.com/tree-sitter/tree-sitter/blob/master/crates/cli/README.md) 0.26.1 or later, a C compiler, `tar` and `curl`. On macOS:
+
+  ```bash
+  brew install tree-sitter-cli
+  ```
+
+  Use the package manager, not npm, for the CLI, as nvim-treesitter asks. A C compiler comes with `xcode-select --install`.
+- **nvim-treesitter, `master` branch** (frozen, but works on Neovim 0.11). `:TSInstall yaml` needs only a C compiler and `git` or `curl`.
+- **Without nvim-treesitter.** Build the grammar yourself, the way `make deps` does for the tests:
+
+  ```bash
+  git clone --depth 1 --branch v0.7.2 https://github.com/tree-sitter-grammars/tree-sitter-yaml /tmp/tree-sitter-yaml
+  ```
+
+  ```bash
+  mkdir -p ~/.local/share/nvim/site/parser && cc -shared -fPIC -O2 -I /tmp/tree-sitter-yaml/src /tmp/tree-sitter-yaml/src/parser.c /tmp/tree-sitter-yaml/src/scanner.c -o ~/.local/share/nvim/site/parser/yaml.so
+  ```
+
+### Optional
+
+Each one adds features. Without it, those features say what's missing and change nothing, and everything else works.
+
+| Tool | Adds | How to get it |
+|---|---|---|
+| [yaml-language-server](https://github.com/redhat-developer/yaml-language-server) | `:YamlSchema` and the schema statusline component, plus the server's own validation and completion. While it's attached, nvim-yaml leaves the checks it also does to it | `:MasonInstall yaml-language-server`, or `npm install -g yaml-language-server` (needs Node.js). Then enable `yamlls`, e.g. `vim.lsp.enable("yamlls")` with nvim-lspconfig |
+| [yq](https://github.com/mikefarah/yq) v4 (mikefarah) | `:YamlQuery`, `:YamlResolved`, `:YamlToJson!` | `brew install yq`. The Python `yq` from pip is a different tool and won't work; the health check says so, and the `yq.cmd` option can point at the right one |
+| [Telescope](https://github.com/nvim-telescope/telescope.nvim) | A preview in `:YamlPaths` and `:YamlDocs` | Your plugin manager. Without it they use `vim.ui.select` |
+| [nvim-ufo](https://github.com/kevinhwang91/nvim-ufo) | Folding with nvim-yaml's ranges through ufo | Your plugin manager, then the `provider_selector` [below](#options) |
+| [lualine](https://github.com/nvim-lualine/lualine.nvim) | Statusline components: path, document, schema | Your plugin manager |
+| [which-key](https://github.com/folke/which-key.nvim) | A label for the `<leader>y` group | Your plugin manager. Picked up automatically |
+
+Without yaml-language-server, `:YamlSchema!` still works: it writes a `# yaml-language-server: $schema=` modeline from your own `schema.schemas` list, for when the server is attached later or for other editors.
+
+### For development only
+
+`make deps` needs `git` and a C compiler, `make tools` needs `curl` and `npm`, `make lint` needs [stylua](https://github.com/JohnnyMorganz/StyLua), and `make demo` needs [vhs](https://github.com/charmbracelet/vhs) (`brew install vhs`, which brings `ttyd` and `ffmpeg`).
 
 ## Install
 
-It needs the Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter.
+Install the parser first (see [Dependencies](#dependencies)).
 
 With lazy.nvim, from a local checkout until the release is published:
 
@@ -69,7 +119,7 @@ With lazy.nvim, from a local checkout until the release is published:
 }
 ```
 
-For the optional tools: `:MasonInstall yaml-language-server` (then enable `yamlls`) and `brew install yq`.
+`dir` loads the plugin from that folder, so changes there take effect the next time Neovim starts.
 
 ## Keymaps
 

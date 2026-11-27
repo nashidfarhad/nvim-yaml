@@ -19,6 +19,7 @@ function M.check()
 	else
 		h.error("Tree-sitter `yaml` parser not found", {
 			"With nvim-treesitter: `:TSInstall yaml`",
+			"nvim-treesitter's `main` branch compiles parsers: it needs the tree-sitter CLI (`brew install tree-sitter-cli`) and a C compiler",
 			"Or put a compiled `parser/yaml.so` on 'runtimepath'",
 		})
 	end

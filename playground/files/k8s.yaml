@@ -1,0 +1,55 @@
+# A small web app: a Deployment, a Service and a ConfigMap.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app: web
+    app.kubernetes.io/part-of: shop
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+              name: http
+          env:
+            - name: LOG_LEVEL
+              value: info
+            - name: REGION
+              value: eu-west-1
+          resources:
+            limits: {cpu: 500m, memory: 256Mi}
+        - name: sidecar
+          image: busybox:1.36
+          args: [sh, -c, "tail -f /dev/null"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: http
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-config
+data:
+  feature_flags: |
+    checkout=on
+    search=off
+  region: eu-west-1

@@ -67,12 +67,14 @@ local function props(value, buf)
 	return table.concat(out, " ")
 end
 
-local function has_comment(node)
+---Any comment in `node`, ignoring those that start after row `last` (comment lines after a
+---block, which Tree-sitter puts inside it but belong with what follows).
+local function has_comment(node, last)
 	if node:type() == "comment" then
-		return true
+		return last == nil or node:start() <= last
 	end
 	for child in node:iter_children() do
-		if has_comment(child) then
+		if has_comment(child, last) then
 			return true
 		end
 	end
@@ -263,8 +265,13 @@ function M.flow()
 	local er, ec = node_end(buf, value)
 
 	if not is_flow then
-		if has_comment(owner:type() == "document" and value or owner) then
+		-- stop at the block's own last line, before any comment lines Tree-sitter adds to it
+		local last = require("nvim-yaml.edit.move").last_row(value)
+		if has_comment(owner:type() == "document" and value or owner, last) then
 			return notify("can't convert to flow style: comments inside would be lost")
+		end
+		if last < er then
+			er, ec = last, #line(buf, last)
 		end
 		local ft, err = flow_text(value, buf)
 		if not ft then

@@ -1,0 +1,4 @@
+# Line 3 is indented with a tab. YAML only allows spaces, so this doesn't parse.
+server:
+	host: localhost
+  port: 8080

@@ -1,0 +1,32 @@
+# Settings for the shop's web service.
+name: shop-web
+version: "2.4.0"
+owner: team-web
+
+server:
+  host: 0.0.0.0
+  port: 8080
+  timeouts: {read: 5s, write: 10s}
+
+# Where the logs go
+logging:
+  level: info
+  outputs:
+    - stdout
+    - file
+
+databases:
+  - name: main
+    host: db.internal
+    port: 5432
+  - name: cache
+    host: redis.internal
+    port: 6379
+
+features: [search, checkout, reviews]
+
+description: The storefront that customers see first
+
+banner: |
+  Welcome to the shop!
+  Free delivery over $50.

@@ -16,7 +16,15 @@ function M.check(ctx)
 			p = p:parent()
 		end
 		if not nested then
-			out[#out + 1] = require("nvim-yaml.diagnostics.util").at_node(node, "YAML syntax error", ctx.lines)
+			-- An ERROR can start with the comment lines above the mistake; point past them.
+			local at = node
+			for child in node:iter_children() do
+				if child:type() ~= "comment" then
+					at = child
+					break
+				end
+			end
+			out[#out + 1] = require("nvim-yaml.diagnostics.util").at_node(at, "YAML syntax error", ctx.lines)
 		end
 	end
 	for _, node in ipairs(ctx.nodes.MISSING) do

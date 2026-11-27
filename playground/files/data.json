@@ -1,0 +1,9 @@
+{
+  "name": "shop-web",
+  "port": "8080",
+  "debug": "on",
+  "price": 1.50,
+  "tags": ["web", "shop"],
+  "notes": "line one\nline two",
+  "owner": {"team": "web", "oncall": null}
+}

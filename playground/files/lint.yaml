@@ -1,0 +1,22 @@
+# Each line with a rule name in its comment trips that built-in check.
+# Run :YamlLint to list them all in the location list.
+name: shop
+name: shop-web            # duplicate_keys
+country: no               # norway
+enabled: on               # norway
+version: 3.10             # numbers
+mode: 0755                # numbers
+timeout: 1:30             # numbers
+steps:
+  - image:nginx           # colon_space
+  - run: make test
+base: &base               # unused_anchor
+  cpu: 1
+limits: &limits
+  memory: 1Gi
+other: &limits 2          # duplicate_anchor
+uses: *limits
+missing: *nowhere         # undefined_alias
+nested:
+    deep: 1               # indentation (4 spaces; the rest of the file uses 2)
+padded: value   

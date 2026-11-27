@@ -70,10 +70,10 @@ demo: deps
 	@for t in $(DEMOS); do echo "demo/gifs/$$t.gif"; vhs demo/$$t.tape > /dev/null || exit 1; done
 
 lint:
-	stylua --check lua plugin after scripts tests demo
+	stylua --check lua plugin after scripts tests demo playground
 
 format:
-	stylua lua plugin after scripts tests demo
+	stylua lua plugin after scripts tests demo playground
 
 clean:
 	rm -rf $(DEPS)

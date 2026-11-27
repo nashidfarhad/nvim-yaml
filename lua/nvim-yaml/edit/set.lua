@@ -13,13 +13,9 @@ local function line(buf, row)
 	return vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
 end
 
-local function last_row(node)
-	local sr, _, er, ec = node:range()
-	if ec == 0 and er > sr then
-		return er - 1
-	end
-	return er
-end
+-- Ignores the comment and blank lines Tree-sitter stretches a block over, which belong with
+-- the next key, so new keys go right after the mapping's last one.
+local last_row = require("nvim-yaml.edit.move").last_row
 
 ---Block lines for segments `segs` ending in `value`, at `indent`.
 ---@param segs NvimYamlSegment[]

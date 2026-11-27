@@ -37,13 +37,23 @@ Everything is buffer-local to YAML buffers. It attaches from
 
 Required ~
   Neovim 0.11 or later.
-  The Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter, or a
-  `parser/yaml.so` on 'runtimepath'. Without it nvim-yaml warns once and stays
-  off.
+  The Tree-sitter `yaml` parser: any `parser/yaml.so` on 'runtimepath'.
+  Without it nvim-yaml warns once and stays off. Neovim doesn't ship it.
+  - nvim-treesitter's `main` branch: `:TSInstall yaml`. It compiles the
+    parser, so it needs Neovim 0.12+, the tree-sitter CLI 0.26.1 or later
+    (`brew install tree-sitter-cli`, not npm), a C compiler, `tar` and
+    `curl`.
+  - nvim-treesitter's `master` branch (works on Neovim 0.11): `:TSInstall
+    yaml`, with a C compiler and `git` or `curl`.
+  - By hand: compile `src/parser.c` and `src/scanner.c` from
+    https://github.com/tree-sitter-grammars/tree-sitter-yaml into
+    `~/.local/share/nvim/site/parser/yaml.so` (the README has the commands).
 
 Optional ~
   yaml-language-server   |:YamlSchema| and the schema statusline component.
-                         Install with `:MasonInstall yaml-language-server`.
+                         Install with `:MasonInstall yaml-language-server`
+                         or `npm install -g yaml-language-server`, then
+                         enable `yamlls`.
   yq (mikefarah's v4)    The commands tagged [yq]: |:YamlQuery|,
                          |:YamlResolved| and |:YamlToJson!|.
                          Install with `brew install yq` or see
@@ -51,6 +61,7 @@ Optional ~
   Telescope              Pickers with a preview. Without it: |vim.ui.select()|.
   lualine                Statusline components, see |nvim-yaml-lualine|.
   nvim-ufo               Fold provider, see |nvim-yaml-folds|.
+  which-key              A "YAML" label for the keymap prefix group.
 
                                                                  *nvim-yaml-yq*
 Rules for yq:
@@ -206,8 +217,9 @@ Paste ~
 `]p` and `[p` paste a linewise register at the YAML level instead of its
 original indentation, keeping relative indentation and turning tabs into
 spaces. `]p` goes one level in under `key:`, lines up with `key` under
-`- key: value` (or with the dash if the paste is a list item), and otherwise
-matches the current line. `[p` matches the current line. Charwise registers
+`- key: value` (or with the dash if the paste is a list item). A list item
+pasted below the last line of another item lines up with that item's dash.
+Otherwise it matches the current line. `[p` matches the current line. Charwise registers
 paste as usual.
 
 Move ~
@@ -398,7 +410,8 @@ under it so the `key:` line stays visible.
 <
                                                                *:YamlFoldLevel*
 :YamlFoldLevel {n}
-    Fold everything deeper than {n} levels of keys. Uses ufo's
+    Close the folds below {n} levels of keys: 0 shows only the top-level
+    keys, 1 their children too, and so on. Uses ufo's
     `closeFoldsWith()` when ufo is attached, and otherwise turns on these
     folds for the window.
 

@@ -1,0 +1,26 @@
+# Two services share their settings through anchors.
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+  environment: &env
+    TZ: UTC
+    LOG_LEVEL: info
+
+services:
+  web:
+    <<: *defaults
+    image: nginx:1.27
+    ports: ["8080:80"]
+  worker:
+    <<: *defaults
+    image: shop/worker:2.4
+    environment: *env
+  # the database keeps its own settings
+  db:
+    image: postgres:17
+    restart: always
+
+volumes:
+  data: {}
+  cache: {}
