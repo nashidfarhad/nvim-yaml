@@ -34,8 +34,7 @@ function M.check()
 
 	local yq = require("nvim-yaml.yq")
 	local info = yq.detect(true)
-	local used_by = #yq.commands > 0 and ("Enables: " .. table.concat(yq.commands, ", "))
-		or "No commands in this version use it yet."
+	local used_by = "Enables: " .. table.concat(yq.commands, ", ") .. "."
 	if info.available then
 		h.ok(("yq %s (mikefarah) at `%s`. %s"):format(info.version or "?", vim.fn.exepath(info.cmd), used_by))
 	elseif info.kind == "python" then
@@ -52,7 +51,9 @@ function M.check()
 			"Install: " .. yq.install_hint(),
 		})
 	else
-		h.info(("yq not found (optional). %s Install: %s"):format(used_by, yq.install_hint()))
+		h.info(
+			("yq not found (optional; for %s). Install: %s"):format(table.concat(yq.commands, ", "), yq.install_hint())
+		)
 	end
 
 	if vim.fn.executable("yaml-language-server") == 1 then

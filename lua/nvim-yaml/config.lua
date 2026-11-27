@@ -46,6 +46,11 @@ M.defaults = {
 		-- Extra schemas for :YamlSchema, e.g. { name = "My service", uri = "https://example.com/schema.json" }
 		schemas = {},
 	},
+	folds = {
+		-- Set 'foldmethod'/'foldexpr' in YAML windows to fold by key and list item. Off by default so
+		-- your folding setup (e.g. nvim-ufo) stays in charge; :YamlFoldLevel works either way.
+		enabled = false,
+	},
 	-- Files bigger than this (bytes) skip diagnostics and alias previews. 0 = no limit.
 	max_filesize = 1024 * 1024,
 	-- Picker backend: "auto" (Telescope if installed, else vim.ui.select), "telescope" or "select"
@@ -81,6 +86,8 @@ M.defaults = {
 		sort = "<prefix>S", -- Normal: the current mapping; Visual: the selected keys
 		goto_anchor = "<prefix>a",
 		schema = "<prefix>s",
+		peek = "<prefix>k", -- starts `:YamlPeek ` on the command line
+		to_json = "<prefix>j",
 		anchor_aliases = "<prefix>A",
 		yank_path = "<prefix>p",
 		paths = "<prefix>f",
@@ -107,6 +114,7 @@ local KNOWN = {
 		anchors = true,
 		diagnostics = true,
 		schema = true,
+		folds = true,
 		max_filesize = true,
 		picker = true,
 		yq = true,
@@ -114,6 +122,7 @@ local KNOWN = {
 	},
 	["diagnostics."] = { enabled = true, defer_to_yamlls = true, rules = true },
 	["schema."] = { schemas = true },
+	["folds."] = { enabled = true },
 	["anchors."] = { virtual_text = true },
 	["path."] = { format = true, winbar = true, register = true },
 	["docs."] = { label = true },
@@ -160,6 +169,8 @@ function M.validate(c)
 		end
 	end
 	vim.validate("max_filesize", c.max_filesize, "number")
+	vim.validate("folds", c.folds, "table")
+	vim.validate("folds.enabled", c.folds.enabled, "boolean")
 	vim.validate(
 		"picker",
 		c.picker,
@@ -197,7 +208,7 @@ function M.setup(opts)
 	opts = opts or {}
 	vim.validate("opts", opts, "table")
 	warn_unknown(opts, "")
-	for _, section in ipairs({ "path", "docs", "anchors", "diagnostics", "schema", "yq" }) do
+	for _, section in ipairs({ "path", "docs", "anchors", "diagnostics", "schema", "folds", "yq" }) do
 		if type(opts[section]) == "table" then
 			warn_unknown(opts[section], section .. ".")
 		end

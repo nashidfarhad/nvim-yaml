@@ -7,9 +7,9 @@ local M = {}
 
 M.url = "https://github.com/mikefarah/yq"
 
----Commands that need yq. Each feature that uses yq adds itself here so :checkhealth can list it.
+---Commands that need yq (listed by :checkhealth).
 ---@type string[]
-M.commands = {}
+M.commands = { ":YamlQuery", ":YamlResolved", ":YamlToJson!" }
 
 ---@class NvimYamlYqInfo
 ---@field available boolean usable mikefarah yq v4+

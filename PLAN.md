@@ -66,8 +66,11 @@ The name is close to `cuducos/yaml.nvim`, so the README will say clearly how the
   - `docs.label = function(doc) ... end` lets users show a custom label for each document. The README gives a Kubernetes `kind/name` example, but the plugin doesn't ship it.
   - `:YamlDocs` opens a picker of the documents in the file.
 - **Path picker**: `:YamlPaths` lists every leaf path with a value preview, `spec.replicas = 3`, for fuzzy jump-to.
-- **Folding**: a Tree-sitter `foldexpr` for mappings and sequences. `:YamlFoldLevel N` folds to depth N.
-- **Peek**: `:YamlPeek <path>` shows the value at a path in a float without moving the cursor.
+- **Folding**: one fold per key or list item that spans several lines, covering the lines under it so the `key:` line stays visible. A `- key:` item and its first key share one fold. Use them in three ways:
+  - `folds.enabled = true` sets 'foldexpr' in YAML windows. It's off by default so an existing setup such as nvim-ufo stays in charge.
+  - nvim-ufo: return `require("nvim-yaml.integrations.ufo").provider` from `provider_selector` for `yaml`.
+  - `:YamlFoldLevel N` folds everything deeper than N levels of keys. It uses ufo's `closeFoldsWith` when ufo is attached, and otherwise turns on these folds for the window.
+- **Peek**: `:YamlPeek <path>` (`<leader>yk` starts it on the command line, with path completion) shows the key or item at a path in the current document in a float, without moving the cursor. Long values are cut at 40 lines.
 
 ### 2. Navigation (motions)
 All motions take a count, are added to the jumplist, and work in Visual and Operator-pending mode. Keys are listed in [Default keymaps](#default-keymaps). When there's nowhere to go, the cursor stays put.
@@ -105,14 +108,17 @@ Examples: `day` deletes a key with everything under it, `civ` changes a quoted s
   - flow ↔ block style: `{a: 1, b: [x]}` ↔ a block mapping/list, for the value at the cursor or the collection the cursor is in. Keeps anchors and tags; quotes plain values that flow style can't hold. Refuses when comments or block scalars would be lost, and for a flow collection inside another flow collection.
   - quote cycling: plain → `"double"` → `'single'` → plain, escaping safely. Skips single quotes for control characters, and skips plain when unquoting would turn a string into a number, bool, null or date (e.g. `'8080'`, `"no"`).
   - multiline string style: quoted/plain → `|` → `>` → quoted/plain, choosing `-`/`+` chomping from the trailing newlines. A trailing comment moves to the block header and back. Refuses keys, flow style, and values whose first line starts with a space.
-- **Convert**: `:YamlToJson` / `:JsonToYaml` for the buffer or a range. YAML→JSON uses the built-in Tree-sitter converter; `:YamlToJson!` **[yq]** uses `yq` for exact conversion. JSON→YAML uses `vim.json.decode` plus a small pure-Lua emitter.
+- **Convert**:
+  - `:[range]YamlToJson` (`<leader>yj`) shows the buffer (or range) as JSON in a scratch split, using the built-in converter. It follows the YAML 1.2 core schema, expands aliases and `<<` merges, and honours `!!str`, `!!int`, `!!float`, `!!bool` and `!!null`. `.inf`/`.nan` become strings because JSON has no form for them. Several documents become several JSON values, one after another.
+  - `:YamlToJson!` **[yq]** does the same through `yq -o=json`.
+  - `:[range]JsonToYaml` replaces JSON in the buffer (or range) with block-style YAML, keeping a range's indentation. It uses an order-preserving JSON parser, so key order and number text (`1.50`) survive. Strings that would change type, and keys too (`"on"`, `"8080"`), are quoted; multi-line strings become `|` blocks; several JSON values become `---` documents. Errors give the line and column.
 
 ### 5. Anchors, aliases and merge keys
 - An alias refers to the closest anchor with its name before it in the same document (anchors can be redefined).
 - `:YamlAnchor` (`<leader>ya`) jumps from `*alias` to its `&anchor` (the alias under the cursor, else the first on the line). `:YamlAliases` (`<leader>yA`) lists the anchor's aliases in the quickfix list, from the anchor or any of its aliases.
 - Virtual text after each alias shows a short preview of the value it refers to: `*defaults → {cpu: 100m, mem: 1Gi}`, or `*x → no anchor`. Updated 100 ms after edits; `anchors.virtual_text = false` turns it off.
 - `:YamlRenameAnchor [name]` renames an anchor and the aliases that refer to that definition, in one undo step. It prompts when no name is given, rejects invalid names, and refuses when the new name would change what any alias refers to.
-- `:YamlResolved` **[yq]** opens a read-only scratch buffer with merges and aliases expanded. *Without yq:* use the jump and the virtual-text preview.
+- `:YamlResolved` **[yq]** opens a read-only scratch buffer with merges and aliases expanded (`yq eval 'explode(.)'`). *Without yq:* use the jump, the virtual-text preview, or `:YamlToJson`, which also expands them.
 - Diagnostics: undefined aliases, unused anchors, duplicate anchor names.
 
 ### 6. Diagnostics (built-in, LSP-free)
@@ -144,8 +150,9 @@ When yamlls is attached, `syntax`, `duplicate_keys`, `tabs` and `undefined_alias
 - *Without yamlls:* `:YamlSchema` says yamlls isn't attached and suggests `:YamlSchema!`; nothing else changes.
 
 ### 8. Query **[yq]**
-- `:YamlQuery <expr>` runs `yq` on the buffer and shows the result in a scratch split. `:YamlQuery!` replaces the buffer or selection with the result.
-- History is kept in a ring, so you can recall earlier expressions.
+- `:[range]YamlQuery <expr>` runs `yq eval <expr>` on the buffer (or range, de-indented first) and shows the result in a scratch split. `:YamlQuery!` replaces the buffer or range with the result.
+- The last 50 expressions are remembered: they complete after `:YamlQuery `, and `:YamlQuery` with no expression prompts starting from the last one.
+- yq errors are shown as one message: `:YamlQuery: yq failed: …`.
 - *Without yq:* not available. Use `:YamlPaths` / `:YamlPeek` to find values.
 
 ### Later (not in v1)
@@ -262,6 +269,7 @@ return {
     schema = { schemas = { { name = "My service", uri = "https://example.com/schema.json" } } },
     anchors = { virtual_text = true },
     yq = { cmd = "yq", timeout_ms = 5000 },
+    folds = { enabled = false }, -- true: fold YAML windows by key/item
     max_filesize = 1024 * 1024, -- bytes; diagnostics and alias previews off above this
     keymaps = {
       prefix = "<leader>y", -- prefix for the command shortcuts
@@ -283,7 +291,7 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 
 ## Milestones
 
-**Status (2026-11-27):** M0–M5 are done: 381 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
+**Status (2026-11-27):** M0–M6 are done: 420 tests pass with `make test`. yq commands are tested with a stub yq and with yq missing; they haven't been run against a real yq yet. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
 
 | # | Milestone | Scope | Done when |
 |---|---|---|---|
@@ -293,7 +301,7 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 | 3 ✅ | **Editing helpers** | Smart newline, reindent-paste, move, `:YamlSet`, toggles | Round-trips: toggle twice gives the original text; move preserves comments |
 | 4 ✅ | **Sort + anchors** | `:YamlSort`, anchors/aliases navigation, rename, virtual text | Sort keeps comments attached; never moves an alias above its anchor |
 | 5 ✅ | **Diagnostics + schema** | Rule runner, rules in §6, `:YamlSchema`, schema statusline | No duplicates when yamlls is attached; each rule has positive and negative fixtures |
-| 6 | **yq features + extras** | `:YamlQuery`, `:YamlResolved`, `:YamlToJson!`, `:YamlPeek`, folding + ufo | Each yq command works with `yq` and shows the clear error without it (both tested) |
+| 6 ✅ | **yq features + extras** | `:YamlQuery`, `:YamlResolved`, `:YamlToJson!`, `:YamlPeek`, folding + ufo | Each yq command works with `yq` and shows the clear error without it (both tested) |
 | 7 | **Polish + release** | `doc/nvim-yaml.txt` with a Dependencies section and **[yq]** tags, README with feature/dependency table and GIFs, CI (GitHub Actions: stylua check + `make test` on stable/nightly, with and without `yq`), tag v0.1.0 | Installable from GitHub with lazy.nvim |
 
 Milestones 1–3 give most of the day-to-day value. If time runs short, release after M3.

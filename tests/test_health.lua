@@ -35,7 +35,7 @@ end
 
 T["reports a missing yq as optional"] = function()
 	local out = health({ yq = { cmd = "definitely-not-yq" } })
-	has(out, "yq not found (optional)")
+	has(out, "yq not found (optional; for :YamlQuery, :YamlResolved, :YamlToJson!)")
 end
 
 T["lists the keymaps"] = function()

@@ -55,6 +55,7 @@ function M.attach(buf)
 	require("nvim-yaml.anchors").attach(buf, group)
 	require("nvim-yaml.diagnostics").attach(buf, group)
 	require("nvim-yaml.schema").attach(buf, group)
+	require("nvim-yaml.folds").attach(buf, group)
 
 	-- Vim's YAML indent re-indents a line when `:` is typed, which undoes the smart newline's
 	-- indent after `key: &anchor` and similar. Drop that trigger while the smart newline is on.
@@ -92,6 +93,7 @@ function M.detach(buf)
 	require("nvim-yaml.ui.winbar").detach(buf)
 	require("nvim-yaml.anchors").detach(buf)
 	require("nvim-yaml.diagnostics").detach(buf)
+	require("nvim-yaml.folds").detach(buf)
 	require("nvim-yaml.cache").clear(buf)
 	if vim.b[buf].nvim_yaml_indentkeys then
 		vim.bo[buf].indentkeys = vim.b[buf].nvim_yaml_indentkeys

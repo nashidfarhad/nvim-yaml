@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stub of mikefarah/yq v4 for command tests: prints the arguments it got, then its stdin.
+# `eval fail -` fails like a bad expression.
+if [ "$1" = "--version" ]; then
+  echo "yq (https://github.com/mikefarah/yq/) version v4.44.3"
+  exit 0
+fi
+if [ "$2" = "fail" ]; then
+  echo "Error: bad expression" >&2
+  exit 1
+fi
+echo "# yq $*"
+cat

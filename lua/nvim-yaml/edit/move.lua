@@ -12,17 +12,28 @@ local function line(buf, row)
 	return vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
 end
 
+-- Block structures, whose ranges Tree-sitter can stretch over trailing comment lines.
+local BLOCK = {
+	block_node = true,
+	block_mapping = true,
+	block_sequence = true,
+	block_mapping_pair = true,
+	block_sequence_item = true,
+}
+
 ---Last row of a node's own content: Tree-sitter can stretch a key's range over the blank and
 ---comment lines after it, which belong with the next key.
 local function last_row(node)
-	local last
-	for child in node:iter_children() do
-		if child:type() ~= "comment" then
-			last = child
+	if BLOCK[node:type()] then
+		local last
+		for child in node:iter_children() do
+			if child:named() and child:type() ~= "comment" then
+				last = child
+			end
 		end
-	end
-	if last then
-		return last_row(last)
+		if last then
+			return last_row(last)
+		end
 	end
 	local sr, _, er, ec = node:range()
 	if ec == 0 and er > sr then

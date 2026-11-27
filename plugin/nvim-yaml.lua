@@ -77,6 +77,56 @@ vim.api.nvim_create_user_command("YamlSchema", function(args)
 	end
 end, { bang = true, desc = "Pick the yamlls schema (! writes a modeline into the file)" })
 
+local function yaml_cmd(name, fn, opts)
+	vim.api.nvim_create_user_command(name, function(args)
+		if require("nvim-yaml").check_buffer() then
+			fn(args)
+		end
+	end, opts)
+end
+
+yaml_cmd("YamlQuery", function(args)
+	require("nvim-yaml.query").query(args)
+end, {
+	nargs = "*",
+	bang = true,
+	range = "%",
+	complete = function(arglead)
+		return require("nvim-yaml.query").complete(arglead)
+	end,
+	desc = "[yq] Run a yq expression on the buffer (! replaces it with the result)",
+})
+
+yaml_cmd("YamlResolved", function()
+	require("nvim-yaml.query").resolved()
+end, { desc = "[yq] Show the YAML with aliases and << merges expanded" })
+
+yaml_cmd("YamlToJson", function(args)
+	require("nvim-yaml.query").to_json(args)
+end, { bang = true, range = "%", desc = "Show the YAML as JSON (! uses yq)" })
+
+vim.api.nvim_create_user_command("JsonToYaml", function(args)
+	require("nvim-yaml.query").from_json(args)
+end, { range = "%", desc = "Replace JSON in the buffer (or range) with YAML" })
+
+yaml_cmd("YamlPeek", function(args)
+	require("nvim-yaml.peek").peek(args.args)
+end, {
+	nargs = 1,
+	complete = function(arglead, cmdline)
+		return require("nvim-yaml.edit.set").complete(arglead, cmdline)
+	end,
+	desc = "Show the value at a YAML path in a float",
+})
+
+yaml_cmd("YamlFoldLevel", function(args)
+	local n = tonumber(args.args)
+	if not n or n < 0 then
+		return vim.notify("nvim-yaml: usage: :YamlFoldLevel {number}", vim.log.levels.ERROR)
+	end
+	require("nvim-yaml.folds").fold_level(n)
+end, { nargs = 1, desc = "Fold YAML to N levels of keys" })
+
 local group = vim.api.nvim_create_augroup("nvim-yaml", { clear = true })
 vim.api.nvim_create_autocmd("ColorScheme", {
 	group = group,

@@ -139,6 +139,20 @@ M.actions = {
 			require("nvim-yaml.schema").pick(false)
 		end,
 	},
+	peek = {
+		modes = { "n" },
+		desc = "Peek YAML value at path",
+		fn = function()
+			require("nvim-yaml.peek").prompt()
+		end,
+	},
+	to_json = {
+		modes = { "n" },
+		desc = "Show YAML as JSON",
+		fn = function()
+			require("nvim-yaml.query").to_json({ range = 0, bang = false })
+		end,
+	},
 	yank_path = {
 		modes = { "n" },
 		desc = "Yank YAML path",
