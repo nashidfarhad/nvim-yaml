@@ -1,0 +1,528 @@
+*nvim-yaml.txt*        Read, navigate and edit YAML by its structure
+
+==============================================================================
+CONTENTS                                                   *nvim-yaml-contents*
+
+  1. Introduction ............................ |nvim-yaml-intro|
+  2. Dependencies ............................ |nvim-yaml-dependencies|
+  3. Setup ................................... |nvim-yaml-setup|
+  4. Where you are: path, documents, peek .... |nvim-yaml-path|
+  5. Motions ................................. |nvim-yaml-motions|
+  6. Text objects ............................ |nvim-yaml-textobjects|
+  7. Editing ................................. |nvim-yaml-editing|
+  8. Anchors and aliases ..................... |nvim-yaml-anchors|
+  9. Diagnostics ............................. |nvim-yaml-diagnostics|
+ 10. Schemas (yaml-language-server) .......... |nvim-yaml-schema|
+ 11. JSON and yq ............................. |nvim-yaml-json|
+ 12. Folding ................................. |nvim-yaml-folds|
+ 13. Keymaps ................................. |nvim-yaml-keymaps|
+ 14. Options ................................. |nvim-yaml-options|
+ 15. Highlights .............................. |nvim-yaml-highlights|
+ 16. Lua API ................................. |nvim-yaml-api|
+
+==============================================================================
+1. INTRODUCTION                                               *nvim-yaml-intro*
+
+nvim-yaml understands YAML structure through the Tree-sitter `yaml` parser:
+it shows where you are, moves and selects by keys and list items, edits
+structure without breaking indentation, and catches common mistakes. It works
+alongside yaml-language-server (yamlls) rather than replacing it: validation
+against schemas, completion and hover stay with yamlls.
+
+Everything is buffer-local to YAML buffers. It attaches from
+`after/ftplugin/yaml.lua` and detaches when the 'filetype' changes.
+
+==============================================================================
+2. DEPENDENCIES                                        *nvim-yaml-dependencies*
+
+Required ~
+  Neovim 0.11 or later.
+  The Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter, or a
+  `parser/yaml.so` on 'runtimepath'. Without it nvim-yaml warns once and stays
+  off.
+
+Optional ~
+  yaml-language-server   |:YamlSchema| and the schema statusline component.
+                         Install with `:MasonInstall yaml-language-server`.
+  yq (mikefarah's v4)    The commands tagged [yq]: |:YamlQuery|,
+                         |:YamlResolved| and |:YamlToJson!|.
+                         Install with `brew install yq` or see
+                         https://github.com/mikefarah/yq#install
+  Telescope              Pickers with a preview. Without it: |vim.ui.select()|.
+  lualine                Statusline components, see |nvim-yaml-lualine|.
+  nvim-ufo               Fold provider, see |nvim-yaml-folds|.
+
+                                                                 *nvim-yaml-yq*
+Rules for yq:
+- Only the three [yq] commands use yq. Nothing automatic (winbar,
+  diagnostics, motions, edits) ever calls it.
+- Without yq, a [yq] command shows one message naming the command and how to
+  install yq, and changes nothing. Each has a "Without yq" note below.
+- The Python `yq` is a different tool. |:checkhealth| `nvim-yaml` says so
+  when it's the `yq` on your $PATH; point |nvim-yaml-options| `yq.cmd` at
+  mikefarah's yq instead.
+- yq always runs asynchronously, stopped after `yq.timeout_ms`.
+
+Run `:checkhealth nvim-yaml` to see what's found.
+
+==============================================================================
+3. SETUP                                                      *nvim-yaml-setup*
+
+With lazy.nvim: >lua
+    {
+      "<owner>/nvim-yaml",
+      ft = "yaml",
+      opts = {},
+    }
+<
+`setup()` is optional: without it nvim-yaml runs with the defaults. Calling
+it again later re-applies the options to open YAML buffers. Invalid options
+raise an error that names the option; unknown options are warned about.
+
+==============================================================================
+4. WHERE YOU ARE: PATH, DOCUMENTS, PEEK                        *nvim-yaml-path*
+
+Winbar ~
+The winbar shows the path to the cursor, e.g. `a.list[1].q`, and in files with
+several `---` documents the document, `doc 2/3` (or your |nvim-yaml-label|).
+When the cursor is in a parse error, the path is worked out from indentation
+and marked `(approx.)`. Turn it off with `path.winbar = false`.
+
+Paths are written in `path.format`:
+  `dot`      a.list[1]["c.d"]        keys with . [ ] " or spaces are quoted
+  `jq`       .a.list[1]["c.d"]       valid yq/jq paths
+  `bracket`  ["a"]["list"][1]["c.d"]
+
+                                                                *:YamlYankPath*
+:YamlYankPath [{format}]
+    Copy the path at the cursor to `path.register` (the unnamed register if
+    that one isn't available). {format} is `dot`, `jq` or `bracket`.
+    Keymap: `<leader>yp`.
+
+                                                                   *:YamlPaths*
+:YamlPaths
+    Pick from every value path in the buffer (`spec.replicas = 3`) and jump
+    to it. In multi-document files each entry starts with its document,
+    `[2]`. Keymap: `<leader>yf`.
+
+                                                                    *:YamlDocs*
+:YamlDocs
+    Pick a document and jump to it. Keymap: `<leader>yd`.
+
+                                                                    *:YamlPeek*
+:YamlPeek {path}
+    Show the key or list item at {path} in the current document in a float,
+    without moving the cursor. Completes paths. Long values are cut at 40
+    lines. Keymap: `<leader>yk` starts `:YamlPeek ` on the command line.
+
+                                                              *nvim-yaml-label*
+`docs.label` is a function that gets a document table (`index`, `count`,
+`bufnr`, `start_row`, `end_row`, 0-based rows) and returns its label, or nil
+for `doc N/M`. For example, Kubernetes `kind/name`: >lua
+    docs = {
+      label = function(doc)
+        local lines = vim.api.nvim_buf_get_lines(doc.bufnr, doc.start_row,
+          doc.end_row + 1, false)
+        local kind, name
+        for _, l in ipairs(lines) do
+          kind = kind or l:match("^kind:%s*(%S+)")
+          name = name or l:match("^  name:%s*(%S+)")
+        end
+        return kind and (kind .. "/" .. (name or "?")) or nil
+      end,
+    },
+<
+                                                            *nvim-yaml-lualine*
+lualine components (each returns "" outside YAML buffers): >lua
+    local yaml = require("nvim-yaml.integrations.lualine")
+    sections = { lualine_c = { "filename", yaml.doc, yaml.path, yaml.schema } }
+<
+  `path`    the path at the cursor
+  `doc`     the document label, only in multi-document files
+  `schema`  the schema yaml-language-server uses, see |nvim-yaml-schema|
+
+==============================================================================
+5. MOTIONS                                                  *nvim-yaml-motions*
+
+All motions take a count, add to the |jumplist| in Normal mode, and work in
+Visual and Operator-pending mode (`d]k`, `v]]`). When there's nowhere to go,
+the cursor stays put.
+
+]]  [[      Next / previous document. `[[` first goes to the start of the
+            current document.
+]k  [k      Next / previous key in the same mapping. `[k` first goes to the
+            start of the current key, like |b|. In a list, the keys next to
+            the key that owns the list.
+[u          Parent key, one level up. For `q` in `- q: 1` that's the list's
+            key, not its own dash.
+]u          First child key or list item, one level down.
+]-  [-      Next / previous item in the same list (block or flow).
+
+==============================================================================
+6. TEXT OBJECTS                                         *nvim-yaml-textobjects*
+
+In Visual and Operator-pending mode:
+
+  ik  ak    key; `ak` includes the `:`
+  iv  av    value; `iv` is inside quotes, `av` adds the quotes, an anchor or
+            tag and the space after `:`. For a block below its key (children,
+            or a `|` scalar's lines) both select those lines, so `dav` leaves
+            `key:`; on a `|` scalar `av` adds its indicator.
+  iy  ay    the key with its value; `ay` adds the comment lines above it, or
+            the `, ` next to it in flow style
+  ii  ai    list item; `ii` is its value, `ai` includes the `- `, or the `, `
+            next to it in flow style
+  im  am    the enclosing mapping or list; `am` adds the key line that owns
+            it, or the brackets in flow style. A count goes up levels (`2im`).
+
+Blocks that fill whole lines are selected linewise; anything sharing a line
+with something else (`q: 2` in `- q: 2`) charwise. With nothing to select, a
+pending operator is cancelled and Visual mode is kept.
+
+Examples: `day` deletes a key with everything under it, `civ` changes a quoted
+string's contents, `dai` removes a list item (in `[a, b]` too).
+
+Letters are set in `keymaps.textobjects`, see |nvim-yaml-keymaps|.
+
+==============================================================================
+7. EDITING                                                  *nvim-yaml-editing*
+
+Smart newline ~
+`o` and Insert-mode <CR>:
+  after `- item`          the new line starts with `- `
+  after `- key: value`    it lines up with `key`
+  after `key:`            it's indented one level (also after `key: |`,
+                          `key: >-`, `key: &anchor`, `key: !tag`)
+  on an empty `- `        <CR> removes the marker and dedents to the list's
+                          owner
+Mid-line <CR>, comments and block-scalar text behave as usual. <CR> works
+with nvim-cmp, which wraps it and still confirms when its menu is open.
+
+While these keys are on, `<:>` is removed from 'indentkeys' in YAML buffers
+(and restored on detach): Vim's YAML indent re-indents a line when `:` is
+typed, which would undo the indent after `key: &anchor`.
+
+Paste ~
+`]p` and `[p` paste a linewise register at the YAML level instead of its
+original indentation, keeping relative indentation and turning tabs into
+spaces. `]p` goes one level in under `key:`, lines up with `key` under
+`- key: value` (or with the dash if the paste is a list item), and otherwise
+matches the current line. `[p` matches the current line. Charwise registers
+paste as usual.
+
+Move ~
+`<M-j>` / `<M-k>` swap the key at the cursor (with everything under it and
+the comment lines directly above it) or the list item with its neighbour,
+re-indented to where it lands. A lone key on a `- key:` line moves its item.
+Flow elements (`[a, b]`) swap in place. Takes a count; one undo step.
+
+                                                                     *:YamlSet*
+:YamlSet {path} {value}
+    Set the value at {path} in the document at the cursor. An existing value
+    (including a block below the key) is replaced; missing keys are added at
+    the end of their mapping at the right indentation; a missing list index
+    can only be the next one. {value} is written as typed. Paths can't go
+    through scalars or flow-style collections. Completes paths. >vim
+        :YamlSet spec.template.spec.containers[0].image nginx:1.27
+        :YamlSet metadata.labels["app.kubernetes.io/name"] web
+<
+                                    *:YamlToggleFlow* *:YamlCycleQuote*
+                                    *:YamlCycleMultiline* *nvim-yaml-toggles*
+Toggles keep the data the same. Each is one undo step, and is undone
+automatically if it would cause a parse error.
+
+:YamlToggleFlow
+    `{a: 1, b: [x]}` ↔ block style, for the value at the cursor or the
+    collection the cursor is in. Keeps anchors and tags; quotes plain values
+    flow style can't hold. Refuses when comments or block scalars would be
+    lost, and inside another flow collection. Keymap: `<leader>yt`.
+
+:YamlCycleQuote
+    plain → "double" → 'single' → plain, escaping safely. Skips single quotes
+    for control characters, and plain when unquoting would turn a string
+    into a number, bool, null or date (`'8080'`, `"no"`). Keymap: `<leader>yq`.
+
+:YamlCycleMultiline
+    quoted/plain → `|` → `>` → quoted/plain, with `-`/`+` chomping chosen from
+    the trailing newlines. A trailing comment moves to the block header and
+    back. Refuses keys, flow style, and values whose first line starts with a
+    space. Keymap: `<leader>ym`.
+
+                                                                    *:YamlSort*
+:[range]YamlSort[!]
+    Sort the keys of the mapping the cursor is in (the keys next to the
+    cursor's key), or only the keys whose lines are in [range]. With [!],
+    mappings nested under the sorted keys are sorted too. `<<` merge keys stay
+    first and the sort is stable. Comment lines directly above a key move with
+    it; blank lines and detached comments stay where they are. Undone if an
+    alias would end up before its anchor (or point at a different
+    definition), or on a parse error. Keymap: `<leader>yS` (Normal: the
+    current mapping; Visual: the selected keys).
+
+==============================================================================
+8. ANCHORS AND ALIASES                                      *nvim-yaml-anchors*
+
+An alias `*x` refers to the closest `&x` before it in the same document.
+
+At the end of each alias's line a preview shows what it refers to:
+`*defaults → {cpu: 100m, mem: 1Gi}`, or `*x → no anchor`. Updated 100 ms after
+edits. Turn off with `anchors.virtual_text = false`.
+
+                                                                  *:YamlAnchor*
+:YamlAnchor
+    Jump from the alias at the cursor (else the first on the line) to its
+    anchor. Keymap: `<leader>ya`.
+
+                                                                 *:YamlAliases*
+:YamlAliases
+    List the aliases of the anchor at the cursor (or of the alias's anchor)
+    in the |quickfix| list. Keymap: `<leader>yA`.
+
+                                                            *:YamlRenameAnchor*
+:YamlRenameAnchor [{name}]
+    Rename the anchor at the cursor (or the alias's anchor) and the aliases
+    that refer to that definition, in one undo step. Prompts without {name}.
+    Refuses invalid names and a new name that would change what any alias
+    refers to.
+
+==============================================================================
+9. DIAGNOSTICS                                          *nvim-yaml-diagnostics*
+
+Built-in checks run when a YAML buffer opens and 200 ms after edits, in their
+own |vim.diagnostic| namespace, with source `nvim-yaml` and the rule name as
+the code. Files bigger than `max_filesize` are skipped.
+
+  Rule                Default  Flags ~
+  `syntax`              error    parse errors and missing tokens
+  `duplicate_keys`      error    the same key twice in one mapping (not `<<`)
+  `tabs`                error    tabs in indentation
+  `indentation`         warn     a nested mapping indented by a different step
+                               than most of the file
+  `norway`              warn     values YAML 1.1 reads as booleans:
+                               `y n yes no on off` (not keys, not `!!str`)
+  `numbers`             warn     `3.10` (3.1), `0755` (octal in 1.1), `0899`,
+                               `1e3`, `1:30` (base 60 in 1.1)
+  `colon_space`         warn     `- image:nginx`, a key missing its space
+  `undefined_alias`     error    `*x` with no `&x` before it
+  `duplicate_anchor`    warn     `&x` defined twice in one document
+  `unused_anchor`       hint     `&x` no alias uses
+  `trailing_space`      hint     trailing whitespace (not in block-scalar text)
+  `final_newline`       hint     no final newline, when Neovim won't add one
+
+Each rule can be turned off or given another severity: >lua
+    diagnostics = { rules = { trailing_space = false, numbers = "error" } }
+<
+While yamlls is attached, `syntax`, `duplicate_keys`, `tabs` and
+`undefined_alias` are left to it (`diagnostics.defer_to_yamlls`).
+
+                                                                    *:YamlLint*
+:YamlLint
+    Run the checks now and put the problems in the |location-list|.
+
+==============================================================================
+10. SCHEMAS (YAML-LANGUAGE-SERVER)                          *nvim-yaml-schema*
+
+                                                                  *:YamlSchema*
+:YamlSchema
+    Pick the JSON schema yamlls uses for this file, for this session. The
+    list is yamlls's (its SchemaStore catalogue and configured schemas) plus
+    `schema.schemas`; `●` marks the one in use. `(no override)` removes the
+    choice. Without yamlls attached it says so. Keymap: `<leader>ys`.
+
+:YamlSchema!
+    Write the choice into the file as a modeline on its first line, or
+    replace or remove an existing one: >yaml
+        # yaml-language-server: $schema=https://example.com/schema.json
+<   Works without yamlls, from `schema.schemas`.
+
+The lualine component `schema` shows the schema in use, see
+|nvim-yaml-lualine|.
+
+==============================================================================
+11. JSON AND YQ                                               *nvim-yaml-json*
+
+                                                                  *:YamlToJson*
+:[range]YamlToJson
+    Show the buffer (or [range]) as JSON in a scratch split, with the
+    built-in converter: YAML 1.2 core schema, aliases and `<<` merges
+    expanded, `!!str !!int !!float !!bool !!null` honoured, other tags
+    ignored, `.inf`/`.nan` as strings. Several documents give several JSON
+    values. Keymap: `<leader>yj`.
+
+                                                                 *:YamlToJson!*
+:[range]YamlToJson!                                                     [yq]
+    The same through `yq -o=json`. Without yq: use |:YamlToJson|.
+
+                                                                  *:JsonToYaml*
+:[range]JsonToYaml
+    Replace JSON in the buffer (or [range], keeping its indentation) with
+    block-style YAML. Key order and number text (`1.50`) are kept; strings
+    and keys that would change type are quoted (`"on"`, `"8080"`);
+    multi-line strings become `|` blocks; several JSON values become `---`
+    documents. Errors give the line and column. Works in any buffer.
+
+                                                                   *:YamlQuery*
+:[range]YamlQuery {expr}                                                [yq]
+    Run `yq eval {expr}` on the buffer (or [range], de-indented) and show the
+    result in a scratch split.
+:[range]YamlQuery! {expr}                                               [yq]
+    Replace the buffer (or [range]) with the result.
+:YamlQuery                                                              [yq]
+    Prompt for {expr}, starting from the last one. The last 50 expressions
+    complete after `:YamlQuery `.
+    Without yq: |:YamlPaths| and |:YamlPeek| find values.
+
+                                                                *:YamlResolved*
+:YamlResolved                                                           [yq]
+    Show the file read-only with aliases and `<<` merges expanded
+    (`yq eval 'explode(.)'`). Without yq: |:YamlToJson| also expands them.
+
+==============================================================================
+12. FOLDING                                                   *nvim-yaml-folds*
+
+One fold per key or list item that spans several lines, covering the lines
+under it so the `key:` line stays visible.
+
+- `folds.enabled = true` sets 'foldmethod' and 'foldexpr' in YAML windows. Off
+  by default so your folding setup stays in charge.
+- With nvim-ufo, use the provider: >lua
+    require("ufo").setup({
+      provider_selector = function(_, filetype)
+        if filetype == "yaml" then
+          return require("nvim-yaml.integrations.ufo").provider
+        end
+      end,
+    })
+<
+                                                               *:YamlFoldLevel*
+:YamlFoldLevel {n}
+    Fold everything deeper than {n} levels of keys. Uses ufo's
+    `closeFoldsWith()` when ufo is attached, and otherwise turns on these
+    folds for the window.
+
+==============================================================================
+13. KEYMAPS                                                 *nvim-yaml-keymaps*
+
+All keymaps are buffer-local to YAML buffers and on by default. Change one by
+setting its action to another key, remove it with `false`, or remove them all
+with `keymaps = false`. `<prefix>` in a value is replaced by `keymaps.prefix`
+(default `<leader>y`), so changing the prefix moves all the shortcuts.
+
+  Action            Default        Mode   Does ~
+  `next_doc`          `]]`             nxo    next document
+  `prev_doc`          `[[`             nxo    previous document
+  `next_key`          `]k`             nxo    next key
+  `prev_key`          `[k`             nxo    previous key
+  `parent`            `[u`             nxo    parent key
+  `child`             `]u`             nxo    first child
+  `next_item`         `]-`             nxo    next list item
+  `prev_item`         `[-`             nxo    previous list item
+  `open_below`        `o`              n      smart `o`
+  `insert_newline`    `<CR>`           i      smart <CR>
+  `move_down`         `<M-j>`          n      move key/item down
+  `move_up`           `<M-k>`          n      move key/item up
+  `paste_below`       `]p`             n      paste at the YAML level
+  `paste_above`       `[p`             n      paste above at the YAML level
+  `toggle_flow`       `<prefix>t`      n      |:YamlToggleFlow|
+  `cycle_quote`       `<prefix>q`      n      |:YamlCycleQuote|
+  `cycle_multiline`   `<prefix>m`      n      |:YamlCycleMultiline|
+  `sort`              `<prefix>S`      nx     |:YamlSort|
+  `goto_anchor`       `<prefix>a`      n      |:YamlAnchor|
+  `anchor_aliases`    `<prefix>A`      n      |:YamlAliases|
+  `schema`            `<prefix>s`      n      |:YamlSchema|
+  `peek`              `<prefix>k`      n      starts |:YamlPeek|
+  `to_json`           `<prefix>j`      n      |:YamlToJson|
+  `yank_path`         `<prefix>p`      n      |:YamlYankPath|
+  `paths`             `<prefix>f`      n      |:YamlPaths|
+  `docs`              `<prefix>d`      n      |:YamlDocs|
+
+Text objects use one letter per kind in `keymaps.textobjects`, mapped as
+`i<letter>` and `a<letter>` in Visual and Operator-pending mode: >lua
+    keymaps = { textobjects = { key = "k", value = "v", pair = "y",
+                                item = "i", collection = "m" } }
+<
+Set a kind to `false` to remove it, or `textobjects = false` to remove them
+all. If which-key is installed, the prefix is registered as the "YAML" group.
+|:checkhealth| `nvim-yaml` lists the keymaps and warns when the prefix itself
+is mapped (which makes it wait 'timeoutlen').
+
+==============================================================================
+14. OPTIONS                                                 *nvim-yaml-options*
+
+The defaults: >lua
+    require("nvim-yaml").setup({
+      path = {
+        format = "dot",      -- "dot" | "jq" | "bracket"
+        winbar = true,       -- path and document in the winbar
+        register = "+",      -- for :YamlYankPath
+      },
+      docs = {
+        label = nil,         -- function(doc) -> string|nil
+      },
+      anchors = {
+        virtual_text = true, -- show what each alias refers to
+      },
+      diagnostics = {
+        enabled = true,
+        defer_to_yamlls = true,
+        rules = {            -- each: true | false | "error"|"warn"|"info"|"hint"
+          syntax = true, duplicate_keys = true, tabs = true,
+          indentation = true, norway = true, numbers = true,
+          colon_space = true, undefined_alias = true,
+          duplicate_anchor = true, unused_anchor = true,
+          trailing_space = true, final_newline = true,
+        },
+      },
+      schema = {
+        schemas = {},        -- { { name = "...", uri = "..." }, ... }
+      },
+      folds = {
+        enabled = false,     -- set 'foldexpr' in YAML windows
+      },
+      max_filesize = 1024 * 1024, -- bytes; 0 = no limit
+      picker = "auto",       -- "auto" | "telescope" | "select"
+      yq = {
+        cmd = "yq",          -- mikefarah's yq v4
+        timeout_ms = 5000,
+      },
+      keymaps = { ... },     -- see |nvim-yaml-keymaps|
+    })
+<
+`max_filesize` applies to diagnostics and alias previews; everything else
+works on any size.
+
+==============================================================================
+15. HIGHLIGHTS                                           *nvim-yaml-highlights*
+
+All are linked by default; override them after your colorscheme loads.
+
+  `NvimYamlWinbarPath`       path in the winbar (links to `WinBar`)
+  `NvimYamlWinbarDoc`        document label (links to `Title`)
+  `NvimYamlWinbarSep`        separator (links to `NonText`)
+  `NvimYamlWinbarApprox`     `(approx.)` marker (links to `DiagnosticWarn`)
+  `NvimYamlAliasPreview`     alias preview (links to `Comment`)
+  `NvimYamlAliasUndefined`   `→ no anchor` (links to `DiagnosticWarn`)
+
+==============================================================================
+16. LUA API                                                     *nvim-yaml-api*
+
+>lua
+    local yaml = require("nvim-yaml")
+    yaml.setup(opts)
+    yaml.get_path(fmt)       -- path at the cursor (and whether approximate)
+    yaml.yank_path(fmt)
+    yaml.pick_paths()
+    yaml.attach(bufnr)       -- done by the ftplugin
+    yaml.detach(bufnr)
+
+    local p = require("nvim-yaml.path")
+    p.parse("a.b[0]")        -- { "a", "b", 0 }
+    p.format({ "a", 0 }, "jq") -- ".a[0]"
+    p.find(bufnr, segments, doc_index) -- the pair/item node and its value
+    p.leaves(bufnr)          -- every value path with a preview
+
+    require("nvim-yaml.diagnostics").lint(bufnr)   -- vim.Diagnostic[]
+    require("nvim-yaml.convert").yaml_to_json(bufnr)
+    require("nvim-yaml.convert").json_to_yaml(text, shiftwidth)
+<
+ vim:tw=78:ts=8:noet:ft=help:norl:

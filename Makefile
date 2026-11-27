@@ -4,13 +4,22 @@ MINI_VERSION ?= v0.18.0
 YAML_PARSER_VERSION ?= v0.7.2
 TELESCOPE_VERSION ?= v0.2.2
 PLENARY_VERSION ?= v0.1.4
+YQ_VERSION ?= v4.54.2
+YAMLLS_VERSION ?= 2.0.0
 
 DEPS := deps
 PARSER := $(DEPS)/site/parser/yaml.so
 GRAMMAR := $(DEPS)/tree-sitter-yaml
 RUN := $(NVIM) --headless --noplugin -u scripts/minimal_init.lua
 
-.PHONY: deps test test_file lint format clean
+# Real yq and yaml-language-server for tests/test_real_tools.lua (skipped when they're absent).
+TOOLS := $(DEPS)/tools
+YQ := $(TOOLS)/bin/yq
+YAMLLS := $(TOOLS)/node_modules/.bin/yaml-language-server
+OS := $(shell uname -s | tr '[:upper:]' '[:lower:]')
+ARCH := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+
+.PHONY: deps tools test test_file test_tools lint format clean
 
 CLONE := git -c advice.detachedHead=false clone --quiet --depth 1 --branch
 
@@ -34,8 +43,22 @@ $(PARSER): | $(GRAMMAR)
 	mkdir -p $(dir $@)
 	$(CC) -shared -fPIC -O2 -I $(GRAMMAR)/src $(GRAMMAR)/src/parser.c $(GRAMMAR)/src/scanner.c -o $@
 
+tools: $(YQ) $(YAMLLS)
+
+$(YQ):
+	mkdir -p $(dir $@)
+	curl -fsSL -o $@ https://github.com/mikefarah/yq/releases/download/$(YQ_VERSION)/yq_$(OS)_$(ARCH)
+	chmod +x $@
+
+$(YAMLLS):
+	npm install --silent --no-audit --no-fund --prefix $(TOOLS) yaml-language-server@$(YAMLLS_VERSION)
+
 test: deps
 	$(RUN) -c "lua MiniTest.run()"
+
+# Only the tests against the real tools (fetches them first).
+test_tools: deps tools
+	$(RUN) -c "lua MiniTest.run_file('tests/test_real_tools.lua')"
 
 # make test_file FILE=tests/test_path.lua
 test_file: deps

@@ -1,46 +1,59 @@
 # nvim-yaml
 
-Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the Tree-sitter `yaml` parser and works alongside `yaml-language-server`.
+Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the Tree-sitter `yaml` parser and works alongside yaml-language-server rather than replacing it.
 
-> Early development: milestones 0–6 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
+> Pre-release: milestones 0–7 of [PLAN.md](PLAN.md) are done; the v0.1.0 release (M8) is next. Not the same plugin as `cuducos/yaml.nvim`.
 
-## What works now
+Full documentation: `:help nvim-yaml` ([doc/nvim-yaml.txt](doc/nvim-yaml.txt)).
 
-- **Path at the cursor in the winbar:** `a.list[1].q`, plus `doc 2/3` in files with several `---` documents. If there's a parse error at the cursor, the path is worked out from indentation and marked `(approx.)`.
-- **`:YamlYankPath [dot|jq|bracket]`** copies the path to the `+` register.
-- **`]]` / `[[`** jump to the next / previous document. They take a count and work in visual and operator-pending modes.
-- **`:YamlPaths`** fuzzy-finds every value path (`spec.replicas = 3`) and jumps to it. **`:YamlDocs`** does the same for documents. Both use Telescope, with a preview, when it's installed, and `vim.ui.select` otherwise.
-- **Motions:** `]k` / `[k` sibling keys, `[u` / `]u` parent / first child, `]-` / `[-` list items. They take a count and work with operators and in Visual mode.
-- **Text objects:** `ik`/`ak` key, `iv`/`av` value, `iy`/`ay` key–value pair, `ii`/`ai` list item, `im`/`am` enclosing mapping or sequence (a count goes up levels). Examples: `day` deletes a key with everything under it, `civ` changes inside quotes, `dai` removes a list item.
-- **Smart newline:** `o` and Insert-mode `<CR>` continue `- ` lists, indent after `key:`, line up with `key` after `- key: value`, and on an empty `- ` remove the marker. While they're on, `<:>` is taken out of 'indentkeys' so Vim's YAML indent doesn't undo them when you type `:`.
-- **`]p` / `[p`** paste a linewise register at the YAML level instead of its original indentation.
-- **`<M-j>` / `<M-k>`** move the key (with its children and comments) or list item down / up.
-- **`:YamlSet a.b[0].c value`** sets a value by path, creating missing keys at the right indentation.
-- **Toggles:** `<leader>yt` inline `{…}` ↔ block style, `<leader>yq` quote style, `<leader>ym` `|` / `>` multiline strings (also `:YamlToggleFlow`, `:YamlCycleQuote`, `:YamlCycleMultiline`). They never change the data: when a style can't hold the value they say why and leave it.
-- **`:YamlSort[!]`** (`<leader>yS`, also on a Visual selection) sorts keys, keeping comments with their keys and `<<` first. With `!` it sorts nested mappings too. It won't put an alias before its anchor.
-- **Anchors:** `<leader>ya` (`:YamlAnchor`) jumps from `*alias` to `&anchor`, `<leader>yA` (`:YamlAliases`) lists an anchor's aliases in the quickfix list, and `:YamlRenameAnchor` renames an anchor with its aliases. Each alias shows what it refers to at the end of its line: `*defaults → {cpu: 100m, mem: 1Gi}`.
-- **Diagnostics without an LSP:** syntax errors, duplicate keys, tabs, mixed indentation steps, values YAML 1.1 reads as booleans (`country: no`), numbers that change (`3.10`, `0755`, `1e3`, `1:30`), `- image:nginx` missing its space, undefined/duplicate/unused anchors, trailing whitespace. `:YamlLint` lists them. Checks yaml-language-server also makes are left to it while it's attached.
-- **`:YamlSchema`** (`<leader>ys`) picks the JSON schema yaml-language-server uses for this file, from its SchemaStore list plus your own. `:YamlSchema!` writes it into the file as a `# yaml-language-server: $schema=` modeline.
-- **`:YamlPeek a.b[0]`** (`<leader>yk`) shows the value at a path in a float, without moving.
-- **JSON:** `:YamlToJson` (`<leader>yj`) shows the YAML as JSON, expanding aliases and `<<` merges. `:JsonToYaml` turns JSON in the buffer (or a range) into YAML, keeping key order.
-- **yq** (optional): `:YamlQuery {expr}` runs a yq expression and shows the result (`!` replaces the buffer or range), `:YamlResolved` shows the file with aliases expanded, and `:YamlToJson!` converts through yq. Without yq, each says what's missing and how to install it.
-- **Folding** by key and list item: `folds = { enabled = true }`, or the nvim-ufo provider `require("nvim-yaml.integrations.ufo").provider`. `:YamlFoldLevel N` folds to N levels either way.
-- **lualine:** `require("nvim-yaml.integrations.lualine").path`, `.doc` and `.schema`.
-- **`:checkhealth nvim-yaml`** checks the parser, the config, yq, yamlls and keymap clashes.
+## Features and what they need
 
-## Install (lazy.nvim)
+Everything needs only the Tree-sitter `yaml` parser unless the last column says otherwise.
+
+| Feature | Commands and keys | Also needs |
+|---|---|---|
+| Path at the cursor in the winbar (`a.list[1].q`, `doc 2/3`); copy it | `:YamlYankPath`, `<leader>yp` | |
+| Find a path or a `---` document and jump to it | `:YamlPaths` `<leader>yf`, `:YamlDocs` `<leader>yd` | Telescope for a preview (optional) |
+| Peek at the value at a path without moving | `:YamlPeek`, `<leader>yk` | |
+| Motions: sibling keys, parent/child, list items, documents | `]k` `[k` `[u` `]u` `]-` `[-` `]]` `[[` | |
+| Text objects: key, value, pair, list item, mapping/list | `ik ak iv av iy ay ii ai im am` | |
+| Smart newline: continue `- ` lists, indent after `key:` | `o`, Insert `<CR>` | |
+| Paste at the YAML level, not the copied indentation | `]p` `[p` | |
+| Move a key (with its children and comments) or list item | `<M-j>` `<M-k>` | |
+| Set a value by path, creating missing keys | `:YamlSet a.b[0].c value` | |
+| Toggles that keep the data: `{…}` ↔ block, quotes, `\|` / `>` strings | `<leader>yt` `yq` `ym` | |
+| Sort keys, keeping comments with their keys | `:YamlSort[!]`, `<leader>yS` | |
+| Anchors: jump, list aliases, rename; previews after each alias | `:YamlAnchor` `<leader>ya`, `:YamlAliases` `<leader>yA`, `:YamlRenameAnchor` | |
+| Diagnostics without an LSP (12 rules), and a location list of them | `:YamlLint` | |
+| YAML → JSON (aliases and `<<` expanded), JSON → YAML (key order kept) | `:YamlToJson` `<leader>yj`, `:JsonToYaml` | |
+| Folds by key and list item | `:YamlFoldLevel N`, `folds.enabled` | nvim-ufo (optional) |
+| Pick the JSON schema for a file; show it in the statusline | `:YamlSchema[!]`, `<leader>ys` | **yaml-language-server** |
+| yq expressions; view with aliases expanded; JSON through yq | `:YamlQuery[!]`, `:YamlResolved`, `:YamlToJson!` | **yq v4** (mikefarah) |
+| Statusline components: path, document, schema | `require("nvim-yaml.integrations.lualine")` | lualine |
+
+Without yq, the yq commands say what's missing and how to install it, and change nothing. Without yaml-language-server, `:YamlSchema` says it isn't attached and suggests `:YamlSchema!`, which writes a schema modeline from your own schema list instead. `:checkhealth nvim-yaml` shows what's found.
+
+The built-in diagnostics flag: syntax errors, duplicate keys, tabs, mixed indentation steps, values YAML 1.1 reads as booleans (`country: no`), numbers that change (`3.10`, `0755`, `1e3`, `1:30`), `- image:nginx` missing its space, undefined/duplicate/unused anchors, trailing whitespace and a missing final newline. The ones yaml-language-server also checks are left to it while it's attached.
+
+## Install
+
+It needs the Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter.
+
+With lazy.nvim, from a local checkout until the release is published:
 
 ```lua
 {
-  dir = "~/Documents/code/canva/git/nvim-yaml", -- local checkout
+  dir = "~/Documents/code/canva/git/nvim-yaml",
   ft = "yaml",
   opts = {},
 }
 ```
 
-It needs the Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter.
+For the optional tools: `:MasonInstall yaml-language-server` (then enable `yamlls`) and `brew install yq`.
 
-## Default keymaps (buffer-local, YAML only)
+## Keymaps
+
+All buffer-local to YAML buffers, on by default:
 
 | Key | Action |
 |---|---|
@@ -62,30 +75,27 @@ It needs the Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter.
 | `<leader>yf` | find path |
 | `<leader>yd` | find document |
 
-Change the prefix with `keymaps = { prefix = "<localleader>" }`. Remove a mapping with `keymaps = { docs = false }`, or all of them with `keymaps = false`. Text objects use one letter each: `keymaps = { textobjects = { pair = "p", item = false } }` maps `ip`/`ap` and removes `ii`/`ai`; `textobjects = false` removes them all.
+Change the prefix with `keymaps = { prefix = "<localleader>" }`, change one with `keymaps = { move_down = "<C-j>" }`, remove one with `false`, or remove them all with `keymaps = false`. Text objects use one letter each: `keymaps = { textobjects = { pair = "p", item = false } }`. The action names are in `:help nvim-yaml-keymaps`.
 
 ## Options
 
+The most common ones; `:help nvim-yaml-options` has them all.
+
 ```lua
 opts = {
-  path = { format = "dot", winbar = true, register = "+" }, -- format: dot | jq | bracket
-  docs = { label = nil },     -- function(doc) -> string|nil, custom label per document
-  anchors = { virtual_text = true }, -- show what each alias refers to
+  path = { format = "dot", winbar = true },  -- format: dot | jq | bracket
+  anchors = { virtual_text = true },         -- show what each alias refers to
   diagnostics = {
-    enabled = true,
-    defer_to_yamlls = true,
-    rules = { norway = true, trailing_space = false }, -- each: true, false or "error"|"warn"|"info"|"hint"
+    rules = { trailing_space = false, numbers = "error" }, -- true | false | severity
   },
-  schema = { schemas = {} },  -- extra { name = "...", uri = "..." } for :YamlSchema
-  max_filesize = 1024 * 1024, -- bytes; bigger files skip diagnostics and alias previews
-  picker = "auto",            -- auto | telescope | select
-  yq = { cmd = "yq", timeout_ms = 5000 }, -- optional; for :YamlQuery, :YamlResolved, :YamlToJson!
-  folds = { enabled = false }, -- true sets 'foldexpr' in YAML windows
+  schema = { schemas = { { name = "My service", uri = "https://example.com/schema.json" } } },
+  folds = { enabled = false },               -- true sets 'foldexpr' in YAML windows
+  yq = { cmd = "yq" },
   keymaps = { prefix = "<leader>y" },
 }
 ```
 
-Example `docs.label` for Kubernetes manifests:
+Kubernetes-style document labels in the winbar (`Deployment/web` instead of `doc 2/3`):
 
 ```lua
 docs = {
@@ -101,11 +111,27 @@ docs = {
 },
 ```
 
+nvim-ufo users can fold with the plugin's ranges:
+
+```lua
+require("ufo").setup({
+  provider_selector = function(_, filetype)
+    if filetype == "yaml" then
+      return require("nvim-yaml.integrations.ufo").provider
+    end
+  end,
+})
+```
+
 ## Development
 
 ```bash
-make deps   # clone mini.nvim, Telescope, plenary; build the yaml parser into deps/
-make test   # run all tests (mini.test, each in a child Neovim)
+make deps        # mini.nvim, Telescope, plenary and the yaml parser, into deps/
+make test        # all tests, each in a child Neovim (mini.test)
 make test_file FILE=tests/test_path.lua
-make lint   # stylua --check
+make tools       # real yq and yaml-language-server into deps/tools (needs curl and npm)
+make test_tools  # just the tests against those real tools
+make lint        # stylua --check
 ```
+
+The tests against real yq and yaml-language-server are skipped when the tools aren't there (or with `NVIM_YAML_NO_TOOLS=1`). CI runs everything on Neovim 0.11, stable and nightly, with and without the tools.

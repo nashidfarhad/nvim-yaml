@@ -291,7 +291,7 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 
 ## Milestones
 
-**Status (2026-11-27):** M0–M6 are done: 420 tests pass with `make test`. yq commands are tested with a stub yq and with yq missing; they haven't been run against a real yq yet. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
+**Status (2026-11-27):** M0–M7 are done. `make test` runs the full suite; `make test_tools` checks `:YamlSchema` and the yq commands against real yaml-language-server 2.0.0 and yq v4.54.2. Still open from M7: the README GIFs (they need `vhs`, moved to M8), and a run on Neovim 0.11, which CI covers but hasn't run yet. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
 
 | # | Milestone | Scope | Done when |
 |---|---|---|---|
@@ -302,9 +302,10 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 | 4 ✅ | **Sort + anchors** | `:YamlSort`, anchors/aliases navigation, rename, virtual text | Sort keeps comments attached; never moves an alias above its anchor |
 | 5 ✅ | **Diagnostics + schema** | Rule runner, rules in §6, `:YamlSchema`, schema statusline | No duplicates when yamlls is attached; each rule has positive and negative fixtures |
 | 6 ✅ | **yq features + extras** | `:YamlQuery`, `:YamlResolved`, `:YamlToJson!`, `:YamlPeek`, folding + ufo | Each yq command works with `yq` and shows the clear error without it (both tested) |
-| 7 | **Polish + release** | `doc/nvim-yaml.txt` with a Dependencies section and **[yq]** tags, README with feature/dependency table and GIFs, CI (GitHub Actions: stylua check + `make test` on stable/nightly, with and without `yq`), tag v0.1.0 | Installable from GitHub with lazy.nvim |
+| 7 ✅ | **Polish** | `doc/nvim-yaml.txt` (`:help nvim-yaml`) covering every command, keymap and option, with a Dependencies section and **[yq]** tags. README with a feature/dependency table and GIFs. CI workflow (GitHub Actions: stylua check + `make test` on Neovim stable and nightly, with and without `yq`). A manual pass with the real yaml-language-server and yq, which the tests only fake | `:help nvim-yaml` lists everything the plugin adds; the CI workflow passes locally; `:YamlSchema` and the yq commands work against the real tools |
+| 8 | **Release** | README GIFs (recorded with `vhs`). GitHub repository and first push. CI green on GitHub. `CHANGELOG.md`, tag `v0.1.0`, GitHub release notes. README install snippet points at `<owner>/nvim-yaml` | Installs from GitHub with lazy.nvim in a clean config, and `:checkhealth nvim-yaml` is OK |
 
-Milestones 1–3 give most of the day-to-day value. If time runs short, release after M3.
+Milestones 1–3 give most of the day-to-day value. If time runs short, release after M3. M8 needs your decisions on where the repository lives (owner, name, visibility) before anything is pushed.
 
 ## Testing strategy
 
