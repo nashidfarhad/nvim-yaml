@@ -99,7 +99,7 @@ Examples: `day` deletes a key with everything under it, `civ` changes a quoted s
   - While these keys are on, `<:>` is removed from 'indentkeys' in YAML buffers (and restored on detach). Vim's own YAML indent re-indents a line when `:` is typed, which would undo the smart indent after `key: &anchor`.
 - **Reindent on paste**: in YAML buffers, `]p` / `[p` re-base a linewise register's indentation to the YAML level, keeping relative indentation and turning tabs into spaces. `]p` goes one level in under `key:`, lines up with `key` under `- key: value` (or with the dash if the paste is a list item), and otherwise matches the current line. `[p` matches the current line. Charwise registers paste as usual. This is the same idea as the built-in `]p`, made aware of YAML structure.
 - **Move pair/item**: swaps the current key (with everything under it and the comment lines directly above) or list item with its next or previous sibling, re-indenting it to the slot it lands in. A lone key on a `- key:` line moves its whole item. Flow elements (`[a, b]`) swap in place. One undo step; takes a count.
-- **Sort keys**: `:YamlSort` sorts a selection or the current mapping. `:YamlSort!` sorts recursively. Comments stay attached to their keys, and anchors are checked so an alias never ends up before its anchor.
+- **Sort keys**: `:YamlSort` sorts the mapping the cursor is in (the keys next to the cursor's key), a `:range`, or a Visual selection (`<leader>yS`). `:YamlSort!` also sorts the mappings nested under the sorted keys. `<<` merge keys stay first; the sort is stable. Comment lines directly above a key move with it; blank lines and detached comments stay where they are. Works in block and flow mappings and in `- key:` items. One undo step; undone automatically if an alias would end up before its anchor (or point at a different definition), or on a new parse error.
 - **Set by path**: `:YamlSet a.b[0].c value` sets the value at a path in the document under the cursor, replacing it (including a block below the key) if it exists. Missing keys are added at the end of their mapping at the right indentation, and a missing list index can only be the next one (append). The value is written as typed. Paths can't go through scalars or flow-style collections, and each refusal says why. Completes existing paths.
 - **Toggles** (on the node at the cursor). Each one keeps the data the same, is one undo step, and is undone automatically if it would cause a parse error:
   - flow ↔ block style: `{a: 1, b: [x]}` ↔ a block mapping/list, for the value at the cursor or the collection the cursor is in. Keeps anchors and tags; quotes plain values that flow style can't hold. Refuses when comments or block scalars would be lost, and for a flow collection inside another flow collection.
@@ -108,9 +108,10 @@ Examples: `day` deletes a key with everything under it, `civ` changes a quoted s
 - **Convert**: `:YamlToJson` / `:JsonToYaml` for the buffer or a range. YAML→JSON uses the built-in Tree-sitter converter; `:YamlToJson!` **[yq]** uses `yq` for exact conversion. JSON→YAML uses `vim.json.decode` plus a small pure-Lua emitter.
 
 ### 5. Anchors, aliases and merge keys
-- Jump from `*alias` to its `&anchor`. List an anchor's aliases in the quickfix list.
-- Optional virtual text after an alias shows a short preview of the resolved value: `*defaults → {cpu: 100m, …}`.
-- `:YamlRenameAnchor` renames an anchor and all of its aliases.
+- An alias refers to the closest anchor with its name before it in the same document (anchors can be redefined).
+- `:YamlAnchor` (`<leader>ya`) jumps from `*alias` to its `&anchor` (the alias under the cursor, else the first on the line). `:YamlAliases` (`<leader>yA`) lists the anchor's aliases in the quickfix list, from the anchor or any of its aliases.
+- Virtual text after each alias shows a short preview of the value it refers to: `*defaults → {cpu: 100m, mem: 1Gi}`, or `*x → no anchor`. Updated 100 ms after edits; `anchors.virtual_text = false` turns it off.
+- `:YamlRenameAnchor [name]` renames an anchor and the aliases that refer to that definition, in one undo step. It prompts when no name is given, rejects invalid names, and refuses when the new name would change what any alias refers to.
 - `:YamlResolved` **[yq]** opens a read-only scratch buffer with merges and aliases expanded. *Without yq:* use the jump and the virtual-text preview.
 - Diagnostics: undefined aliases, unused anchors, duplicate anchor names.
 
@@ -270,7 +271,7 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 
 ## Milestones
 
-**Status (2026-11-27):** M0–M3 are done: 319 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
+**Status (2026-11-27):** M0–M4 are done: 352 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
 
 | # | Milestone | Scope | Done when |
 |---|---|---|---|
@@ -278,7 +279,7 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 | 1 ✅ | **Core + orientation (MVP)** | `ts.lua`, `path.lua`, cache, winbar/lualine path, `:YamlYankPath`, multi-doc index + `]]`/`[[`, `:YamlPaths` picker | Path is correct for every node in all fixtures; no visible lag on a 5k-line file |
 | 2 ✅ | **Motions + text objects** | §2, §3 | Each object/motion has tests covering nested maps, sequences of maps, flow style, comments |
 | 3 ✅ | **Editing helpers** | Smart newline, reindent-paste, move, `:YamlSet`, toggles | Round-trips: toggle twice gives the original text; move preserves comments |
-| 4 | **Sort + anchors** | `:YamlSort`, anchors/aliases navigation, rename, virtual text | Sort keeps comments attached; never moves an alias above its anchor |
+| 4 ✅ | **Sort + anchors** | `:YamlSort`, anchors/aliases navigation, rename, virtual text | Sort keeps comments attached; never moves an alias above its anchor |
 | 5 | **Diagnostics + schema** | Rule runner, rules in §6, `:YamlSchema`, schema statusline | No duplicates when yamlls is attached; each rule has positive and negative fixtures |
 | 6 | **yq features + extras** | `:YamlQuery`, `:YamlResolved`, `:YamlToJson!`, `:YamlPeek`, folding + ufo | Each yq command works with `yq` and shows the clear error without it (both tested) |
 | 7 | **Polish + release** | `doc/nvim-yaml.txt` with a Dependencies section and **[yq]** tags, README with feature/dependency table and GIFs, CI (GitHub Actions: stylua check + `make test` on stable/nightly, with and without `yq`), tag v0.1.0 | Installable from GitHub with lazy.nvim |

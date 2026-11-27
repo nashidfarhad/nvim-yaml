@@ -2,7 +2,7 @@
 
 Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the Tree-sitter `yaml` parser and works alongside `yaml-language-server`.
 
-> Early development: milestones 0–3 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
+> Early development: milestones 0–4 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
 
 ## What works now
 
@@ -17,6 +17,8 @@ Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the
 - **`<M-j>` / `<M-k>`** move the key (with its children and comments) or list item down / up.
 - **`:YamlSet a.b[0].c value`** sets a value by path, creating missing keys at the right indentation.
 - **Toggles:** `<leader>yt` inline `{…}` ↔ block style, `<leader>yq` quote style, `<leader>ym` `|` / `>` multiline strings (also `:YamlToggleFlow`, `:YamlCycleQuote`, `:YamlCycleMultiline`). They never change the data: when a style can't hold the value they say why and leave it.
+- **`:YamlSort[!]`** (`<leader>yS`, also on a Visual selection) sorts keys, keeping comments with their keys and `<<` first. With `!` it sorts nested mappings too. It won't put an alias before its anchor.
+- **Anchors:** `<leader>ya` (`:YamlAnchor`) jumps from `*alias` to `&anchor`, `<leader>yA` (`:YamlAliases`) lists an anchor's aliases in the quickfix list, and `:YamlRenameAnchor` renames an anchor with its aliases. Each alias shows what it refers to at the end of its line: `*defaults → {cpu: 100m, mem: 1Gi}`.
 - **lualine:** `require("nvim-yaml.integrations.lualine").path` and `.doc`.
 - **`:checkhealth nvim-yaml`** checks the parser, the config, yq, yamlls and keymap clashes.
 
@@ -45,6 +47,8 @@ It needs the Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter.
 | `]p` / `[p` | paste at the YAML level |
 | `<M-j>` / `<M-k>` | move key/item down / up |
 | `<leader>yt` / `yq` / `ym` | toggle flow/block, quotes, multiline |
+| `<leader>yS` | sort keys (Normal: current mapping; Visual: selection) |
+| `<leader>ya` / `yA` | alias → anchor / anchor's aliases |
 | `<leader>yp` | copy path |
 | `<leader>yf` | find path |
 | `<leader>yd` | find document |
@@ -57,6 +61,7 @@ Change the prefix with `keymaps = { prefix = "<localleader>" }`. Remove a mappin
 opts = {
   path = { format = "dot", winbar = true, register = "+" }, -- format: dot | jq | bracket
   docs = { label = nil },     -- function(doc) -> string|nil, custom label per document
+  anchors = { virtual_text = true }, -- show what each alias refers to
   picker = "auto",            -- auto | telescope | select
   yq = { cmd = "yq", timeout_ms = 5000 }, -- optional; no command in this version uses yq yet
   keymaps = { prefix = "<leader>y" },

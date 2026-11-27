@@ -107,6 +107,31 @@ M.actions = {
 			require("nvim-yaml.edit.toggle").multiline()
 		end,
 	},
+	sort = {
+		modes = { "n", "x" },
+		desc = "Sort YAML keys",
+		fn = function()
+			if vim.api.nvim_get_mode().mode:match("^[vV\22]") then
+				require("nvim-yaml.edit.sort").visual()
+			else
+				require("nvim-yaml.edit.sort").sort()
+			end
+		end,
+	},
+	goto_anchor = {
+		modes = { "n" },
+		desc = "Go to YAML anchor",
+		fn = function()
+			require("nvim-yaml.anchors").goto_anchor()
+		end,
+	},
+	anchor_aliases = {
+		modes = { "n" },
+		desc = "List YAML anchor's aliases",
+		fn = function()
+			require("nvim-yaml.anchors").references()
+		end,
+	},
 	yank_path = {
 		modes = { "n" },
 		desc = "Yank YAML path",

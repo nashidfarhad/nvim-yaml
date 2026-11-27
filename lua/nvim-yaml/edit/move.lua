@@ -38,7 +38,7 @@ local function element_at(buf)
 end
 
 ---A block element as a slot (where it sits) plus its content (what moves).
----@return { row0: integer, row: integer, col: integer, prefix: string, last: integer, body: string[], comments: string[] }
+---@return { row0: integer, row: integer, col: integer, starts: boolean, prefix: string, last: integer, body: table, comments: table }
 local function capture(buf, node, with_comments)
 	local row, col = node:start()
 	local last = last_row(node)
@@ -64,6 +64,7 @@ local function capture(buf, node, with_comments)
 		row0 = row0,
 		row = row,
 		col = col,
+		starts = ts.snap(buf, row, 0) == col,
 		prefix = first_line:sub(1, col),
 		last = last,
 		body = body,
@@ -80,8 +81,10 @@ local function render(content, slot)
 		end
 		return (" "):rep(math.max(slot.col + rel, 0)) .. text
 	end
+	-- Comments go above the slot's line: at the slot's column, or at its dash for `- key:` slots.
+	local shift = slot.starts and 0 or (#slot.prefix:match("^ *") - slot.col)
 	for _, c in ipairs(content.comments) do
-		out[#out + 1] = at(c.rel, c.text)
+		out[#out + 1] = at(c.rel + shift, c.text)
 	end
 	out[#out + 1] = slot.prefix .. content.body[1]
 	for i = 2, #content.body do
@@ -94,6 +97,11 @@ local function starts_line(buf, node)
 	local r, c = node:start()
 	return ts.snap(buf, r, 0) == c
 end
+
+M.last_row = last_row
+M.capture = capture
+M.render = render
+M.starts_line = starts_line
 
 ---Swap two flow elements' texts. Returns the new start of what was `a`.
 local function swap_flow(buf, a, b)

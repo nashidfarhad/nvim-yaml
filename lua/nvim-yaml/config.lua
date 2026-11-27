@@ -17,6 +17,10 @@ M.defaults = {
 		-- `doc` has: index, count, bufnr, start_row, end_row (0-based). Return nil to use "doc N/M".
 		label = nil,
 	},
+	anchors = {
+		-- Show what each alias refers to at the end of its line: `*base → {cpu: 1, mem: 2}`
+		virtual_text = true,
+	},
 	-- Picker backend: "auto" (Telescope if installed, else vim.ui.select), "telescope" or "select"
 	picker = "auto",
 	yq = {
@@ -47,6 +51,9 @@ M.defaults = {
 		toggle_flow = "<prefix>t",
 		cycle_quote = "<prefix>q",
 		cycle_multiline = "<prefix>m",
+		sort = "<prefix>S", -- Normal: the current mapping; Visual: the selected keys
+		goto_anchor = "<prefix>a",
+		anchor_aliases = "<prefix>A",
 		yank_path = "<prefix>p",
 		paths = "<prefix>f",
 		docs = "<prefix>d",
@@ -66,7 +73,8 @@ end
 
 -- Option names per section (defaults can't be used for this: some default to nil).
 local KNOWN = {
-	[""] = { path = true, docs = true, picker = true, yq = true, keymaps = true },
+	[""] = { path = true, docs = true, anchors = true, picker = true, yq = true, keymaps = true },
+	["anchors."] = { virtual_text = true },
 	["path."] = { format = true, winbar = true, register = true },
 	["docs."] = { label = true },
 	["yq."] = { cmd = true, timeout_ms = true },
@@ -89,6 +97,8 @@ function M.validate(c)
 	vim.validate("path.register", c.path.register, "string")
 	vim.validate("docs", c.docs, "table")
 	vim.validate("docs.label", c.docs.label, "function", true)
+	vim.validate("anchors", c.anchors, "table")
+	vim.validate("anchors.virtual_text", c.anchors.virtual_text, "boolean")
 	vim.validate(
 		"picker",
 		c.picker,
@@ -126,7 +136,7 @@ function M.setup(opts)
 	opts = opts or {}
 	vim.validate("opts", opts, "table")
 	warn_unknown(opts, "")
-	for _, section in ipairs({ "path", "docs", "yq" }) do
+	for _, section in ipairs({ "path", "docs", "anchors", "yq" }) do
 		if type(opts[section]) == "table" then
 			warn_unknown(opts[section], section .. ".")
 		end

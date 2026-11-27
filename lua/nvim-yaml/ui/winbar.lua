@@ -84,6 +84,8 @@ function M.set_highlights()
 	hl("NvimYamlWinbarDoc", "Title")
 	hl("NvimYamlWinbarSep", "NonText")
 	hl("NvimYamlWinbarApprox", "DiagnosticWarn")
+	hl("NvimYamlAliasPreview", "Comment")
+	hl("NvimYamlAliasUndefined", "DiagnosticWarn")
 end
 
 local function set_local(win)

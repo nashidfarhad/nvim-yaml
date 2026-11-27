@@ -41,6 +41,30 @@ for name, fn in pairs({ YamlToggleFlow = "flow", YamlCycleQuote = "quote", YamlC
 	end, { desc = "nvim-yaml: " .. fn .. " toggle" })
 end
 
+vim.api.nvim_create_user_command("YamlSort", function(args)
+	if require("nvim-yaml").check_buffer() then
+		require("nvim-yaml.edit.sort").command(args)
+	end
+end, { bang = true, range = true, desc = "Sort YAML keys (! also sorts nested mappings)" })
+
+vim.api.nvim_create_user_command("YamlAnchor", function()
+	if require("nvim-yaml").check_buffer() then
+		require("nvim-yaml.anchors").goto_anchor()
+	end
+end, { desc = "Jump from the alias at the cursor to its anchor" })
+
+vim.api.nvim_create_user_command("YamlAliases", function()
+	if require("nvim-yaml").check_buffer() then
+		require("nvim-yaml.anchors").references()
+	end
+end, { desc = "List the aliases of the anchor at the cursor in the quickfix list" })
+
+vim.api.nvim_create_user_command("YamlRenameAnchor", function(args)
+	if require("nvim-yaml").check_buffer() then
+		require("nvim-yaml.anchors").rename(args.args ~= "" and args.args or nil)
+	end
+end, { nargs = "?", desc = "Rename the anchor at the cursor and its aliases" })
+
 local group = vim.api.nvim_create_augroup("nvim-yaml", { clear = true })
 vim.api.nvim_create_autocmd("ColorScheme", {
 	group = group,
