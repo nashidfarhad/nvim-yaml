@@ -2,7 +2,7 @@
 
 Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the Tree-sitter `yaml` parser and works alongside `yaml-language-server`.
 
-> Early development: milestones 0–4 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
+> Early development: milestones 0–5 of [PLAN.md](PLAN.md) are done. Not the same plugin as `cuducos/yaml.nvim`.
 
 ## What works now
 
@@ -19,7 +19,9 @@ Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the
 - **Toggles:** `<leader>yt` inline `{…}` ↔ block style, `<leader>yq` quote style, `<leader>ym` `|` / `>` multiline strings (also `:YamlToggleFlow`, `:YamlCycleQuote`, `:YamlCycleMultiline`). They never change the data: when a style can't hold the value they say why and leave it.
 - **`:YamlSort[!]`** (`<leader>yS`, also on a Visual selection) sorts keys, keeping comments with their keys and `<<` first. With `!` it sorts nested mappings too. It won't put an alias before its anchor.
 - **Anchors:** `<leader>ya` (`:YamlAnchor`) jumps from `*alias` to `&anchor`, `<leader>yA` (`:YamlAliases`) lists an anchor's aliases in the quickfix list, and `:YamlRenameAnchor` renames an anchor with its aliases. Each alias shows what it refers to at the end of its line: `*defaults → {cpu: 100m, mem: 1Gi}`.
-- **lualine:** `require("nvim-yaml.integrations.lualine").path` and `.doc`.
+- **Diagnostics without an LSP:** syntax errors, duplicate keys, tabs, mixed indentation steps, values YAML 1.1 reads as booleans (`country: no`), numbers that change (`3.10`, `0755`, `1e3`, `1:30`), `- image:nginx` missing its space, undefined/duplicate/unused anchors, trailing whitespace. `:YamlLint` lists them. Checks yaml-language-server also makes are left to it while it's attached.
+- **`:YamlSchema`** (`<leader>ys`) picks the JSON schema yaml-language-server uses for this file, from its SchemaStore list plus your own. `:YamlSchema!` writes it into the file as a `# yaml-language-server: $schema=` modeline.
+- **lualine:** `require("nvim-yaml.integrations.lualine").path`, `.doc` and `.schema`.
 - **`:checkhealth nvim-yaml`** checks the parser, the config, yq, yamlls and keymap clashes.
 
 ## Install (lazy.nvim)
@@ -49,6 +51,7 @@ It needs the Tree-sitter `yaml` parser: `:TSInstall yaml` with nvim-treesitter.
 | `<leader>yt` / `yq` / `ym` | toggle flow/block, quotes, multiline |
 | `<leader>yS` | sort keys (Normal: current mapping; Visual: selection) |
 | `<leader>ya` / `yA` | alias → anchor / anchor's aliases |
+| `<leader>ys` | pick yamlls schema |
 | `<leader>yp` | copy path |
 | `<leader>yf` | find path |
 | `<leader>yd` | find document |
@@ -62,6 +65,13 @@ opts = {
   path = { format = "dot", winbar = true, register = "+" }, -- format: dot | jq | bracket
   docs = { label = nil },     -- function(doc) -> string|nil, custom label per document
   anchors = { virtual_text = true }, -- show what each alias refers to
+  diagnostics = {
+    enabled = true,
+    defer_to_yamlls = true,
+    rules = { norway = true, trailing_space = false }, -- each: true, false or "error"|"warn"|"info"|"hint"
+  },
+  schema = { schemas = {} },  -- extra { name = "...", uri = "..." } for :YamlSchema
+  max_filesize = 1024 * 1024, -- bytes; bigger files skip diagnostics and alias previews
   picker = "auto",            -- auto | telescope | select
   yq = { cmd = "yq", timeout_ms = 5000 }, -- optional; no command in this version uses yq yet
   keymaps = { prefix = "<leader>y" },

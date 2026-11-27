@@ -21,6 +21,33 @@ M.defaults = {
 		-- Show what each alias refers to at the end of its line: `*base → {cpu: 1, mem: 2}`
 		virtual_text = true,
 	},
+	diagnostics = {
+		enabled = true,
+		-- Skip the checks yaml-language-server also makes (syntax, duplicate keys, tabs,
+		-- undefined aliases) while it's attached, so they aren't reported twice.
+		defer_to_yamlls = true,
+		-- Each rule: true (its default severity), false, or "error" | "warn" | "info" | "hint".
+		rules = {
+			syntax = true,
+			duplicate_keys = true,
+			tabs = true,
+			indentation = true,
+			norway = true,
+			numbers = true,
+			colon_space = true,
+			undefined_alias = true,
+			duplicate_anchor = true,
+			unused_anchor = true,
+			trailing_space = true,
+			final_newline = true,
+		},
+	},
+	schema = {
+		-- Extra schemas for :YamlSchema, e.g. { name = "My service", uri = "https://example.com/schema.json" }
+		schemas = {},
+	},
+	-- Files bigger than this (bytes) skip diagnostics and alias previews. 0 = no limit.
+	max_filesize = 1024 * 1024,
 	-- Picker backend: "auto" (Telescope if installed, else vim.ui.select), "telescope" or "select"
 	picker = "auto",
 	yq = {
@@ -53,6 +80,7 @@ M.defaults = {
 		cycle_multiline = "<prefix>m",
 		sort = "<prefix>S", -- Normal: the current mapping; Visual: the selected keys
 		goto_anchor = "<prefix>a",
+		schema = "<prefix>s",
 		anchor_aliases = "<prefix>A",
 		yank_path = "<prefix>p",
 		paths = "<prefix>f",
@@ -73,7 +101,19 @@ end
 
 -- Option names per section (defaults can't be used for this: some default to nil).
 local KNOWN = {
-	[""] = { path = true, docs = true, anchors = true, picker = true, yq = true, keymaps = true },
+	[""] = {
+		path = true,
+		docs = true,
+		anchors = true,
+		diagnostics = true,
+		schema = true,
+		max_filesize = true,
+		picker = true,
+		yq = true,
+		keymaps = true,
+	},
+	["diagnostics."] = { enabled = true, defer_to_yamlls = true, rules = true },
+	["schema."] = { schemas = true },
 	["anchors."] = { virtual_text = true },
 	["path."] = { format = true, winbar = true, register = true },
 	["docs."] = { label = true },
@@ -99,6 +139,27 @@ function M.validate(c)
 	vim.validate("docs.label", c.docs.label, "function", true)
 	vim.validate("anchors", c.anchors, "table")
 	vim.validate("anchors.virtual_text", c.anchors.virtual_text, "boolean")
+	vim.validate("diagnostics", c.diagnostics, "table")
+	vim.validate("diagnostics.enabled", c.diagnostics.enabled, "boolean")
+	vim.validate("diagnostics.defer_to_yamlls", c.diagnostics.defer_to_yamlls, "boolean")
+	vim.validate("diagnostics.rules", c.diagnostics.rules, "table")
+	local sev = { error = true, warn = true, info = true, hint = true }
+	for name, v in pairs(c.diagnostics.rules) do
+		if type(v) ~= "boolean" and not sev[v] then
+			error(
+				("diagnostics.rules.%s: expected true, false, or one of 'error', 'warn', 'info', 'hint'"):format(name),
+				0
+			)
+		end
+	end
+	vim.validate("schema", c.schema, "table")
+	vim.validate("schema.schemas", c.schema.schemas, "table")
+	for i, sch in ipairs(c.schema.schemas) do
+		if type(sch) ~= "table" or type(sch.uri) ~= "string" then
+			error(("schema.schemas[%d]: expected { name = string?, uri = string }"):format(i), 0)
+		end
+	end
+	vim.validate("max_filesize", c.max_filesize, "number")
 	vim.validate(
 		"picker",
 		c.picker,
@@ -136,9 +197,17 @@ function M.setup(opts)
 	opts = opts or {}
 	vim.validate("opts", opts, "table")
 	warn_unknown(opts, "")
-	for _, section in ipairs({ "path", "docs", "anchors", "yq" }) do
+	for _, section in ipairs({ "path", "docs", "anchors", "diagnostics", "schema", "yq" }) do
 		if type(opts[section]) == "table" then
 			warn_unknown(opts[section], section .. ".")
+		end
+	end
+	if type(opts.diagnostics) == "table" and type(opts.diagnostics.rules) == "table" then
+		local names = require("nvim-yaml.diagnostics").rule_names
+		for name in pairs(opts.diagnostics.rules) do
+			if not vim.tbl_contains(names, name) then
+				vim.notify(("nvim-yaml: unknown diagnostics rule '%s' (ignored)"):format(name), vim.log.levels.WARN)
+			end
 		end
 	end
 	if type(opts.keymaps) == "table" then

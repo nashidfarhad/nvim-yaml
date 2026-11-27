@@ -56,9 +56,34 @@ function M.check()
 	end
 
 	if vim.fn.executable("yaml-language-server") == 1 then
-		h.ok("yaml-language-server found")
+		h.ok("yaml-language-server found: enables :YamlSchema and the schema statusline component")
 	else
-		h.info("yaml-language-server not found (optional). Install with `:MasonInstall yaml-language-server`")
+		h.info(
+			"yaml-language-server not found (optional; for :YamlSchema and schema validation). "
+				.. "Install with `:MasonInstall yaml-language-server`"
+		)
+	end
+
+	h.start("nvim-yaml: diagnostics")
+	local dcfg = config.get().diagnostics
+	if not dcfg.enabled then
+		h.info("Diagnostics are off (`diagnostics.enabled = false`)")
+	else
+		local on, off = {}, {}
+		for _, name in ipairs(require("nvim-yaml.diagnostics").rule_names) do
+			if dcfg.rules[name] == false then
+				off[#off + 1] = name
+			else
+				on[#on + 1] = name
+			end
+		end
+		h.ok("Rules on: " .. table.concat(on, ", "))
+		if #off > 0 then
+			h.info("Rules off: " .. table.concat(off, ", "))
+		end
+		if dcfg.defer_to_yamlls then
+			h.info("While yamlls is attached, syntax, duplicate_keys, tabs and undefined_alias are left to it")
+		end
 	end
 
 	if pcall(require, "telescope.pickers") then

@@ -116,21 +116,32 @@ Examples: `day` deletes a key with everything under it, `civ` changes a quoted s
 - Diagnostics: undefined aliases, unused anchors, duplicate anchor names.
 
 ### 6. Diagnostics (built-in, LSP-free)
-These run on `TextChanged` (debounced) and appear in their own `vim.diagnostic` namespace. Each check can be turned off separately.
-- duplicate keys in the same mapping
-- tabs used for indentation, and indentation that mixes steps
-- the "Norway problem": plain scalars that YAML 1.1 reads as booleans (`no`, `yes`, `on`, `off`, `y`, `n`)
-- numbers that look like versions or that lose data: `1.10` → `1.1`, octal-like `0755`, `1e3`
-- trailing whitespace, and a missing newline at end of file
-- an undefined alias (from §5)
-- a `key:value` with no space after the colon, which is a common typo
+These run when a YAML buffer opens and 200 ms after edits (on `TextChanged` / `InsertLeave`), and appear in their own `vim.diagnostic` namespace with source `nvim-yaml` and the rule name as the code. Each rule can be turned off or given another severity (`diagnostics.rules.<name> = false | "error" | "warn" | "info" | "hint"`). `:YamlLint` runs them now and fills the location list. Files over `max_filesize` are skipped.
 
-When yamlls is attached, the plugin hides any overlapping checks to avoid duplicate warnings.
+| Rule | Default | Flags |
+|---|---|---|
+| `syntax` | error | Tree-sitter parse errors and missing tokens |
+| `duplicate_keys` | error | the same key twice in one mapping (block or flow); `<<` is allowed |
+| `tabs` | error | tabs in indentation (not in block-scalar text) |
+| `indentation` | warn | a nested mapping indented by a different step than most of the file; lists under a key may use 0 or that step |
+| `norway` | warn | plain values YAML 1.1 reads as booleans: `y n yes no on off` in any case. Keys (`on:`) and tagged values (`!!str no`) are left alone |
+| `numbers` | warn | `3.10` (is 3.1), `0755` (octal in 1.1, decimal in 1.2), `0899` (leading zero), `1e3` (a number in 1.2), `1:30` (base 60 in 1.1) |
+| `colon_space` | warn | a list item like `- image:nginx`, one string that looks like a key missing its space. URLs, `C:\` paths and times aren't flagged |
+| `undefined_alias` | error | `*x` with no `&x` before it in its document |
+| `duplicate_anchor` | warn | `&x` defined twice in one document |
+| `unused_anchor` | hint | `&x` that no alias uses |
+| `trailing_space` | hint | trailing spaces or tabs (not in block-scalar text, where they're content) |
+| `final_newline` | hint | no newline at the end of the file, only when Neovim won't add one on write (`noeol` + `nofixeol`) |
+
+When yamlls is attached, `syntax`, `duplicate_keys`, `tabs` and `undefined_alias` are left to it (`diagnostics.defer_to_yamlls`), and the checks re-run when it attaches or detaches.
+
+**Speed:** a single Tree-sitter query collects every node the rules need, and plain values are read straight from the line table. A full lint of a 10k-line file takes about 35–40 ms.
 
 ### 7. Schema helper (yamlls)
-- `:YamlSchema` opens a picker built from the yamlls schema catalogue (SchemaStore), plus user-defined schemas. The choice is applied with a `# yaml-language-server: $schema=…` modeline, or for the buffer through `workspace/didChangeConfiguration`.
-- A statusline component shows the active schema name.
-- *Without yamlls:* `:YamlSchema` says yamlls isn't attached; nothing else changes.
+- `:YamlSchema` (`<leader>ys`) opens a picker built from yamlls's schema list (`yaml/get/all/jsonSchemas`: its SchemaStore catalogue and configured schemas), plus `schema.schemas` from setup(). Your own schemas come first, then the rest sorted by name; `●` marks the schema in use. The choice is sent to yamlls as settings for this file through `workspace/didChangeConfiguration`. This lasts for the session; switching schemas moves the file, and `(no override)` removes it.
+- `:YamlSchema!` writes the choice into the file instead, as `# yaml-language-server: $schema=<url>` on the first line (or replaces or removes an existing modeline). This works without yamlls, from `schema.schemas`.
+- The lualine component `require("nvim-yaml.integrations.lualine").schema` shows the schema yamlls uses (`yaml/get/jsonSchema`), named from the schema or from its URL's file name. It updates when yamlls attaches, on `BufEnter` and `BufWritePost`, and after a change.
+- *Without yamlls:* `:YamlSchema` says yamlls isn't attached and suggests `:YamlSchema!`; nothing else changes.
 
 ### 8. Query **[yq]**
 - `:YamlQuery <expr>` runs `yq` on the buffer and shows the result in a scratch split. `:YamlQuery!` replaces the buffer or selection with the result.
@@ -245,12 +256,13 @@ return {
     docs = { label = nil }, -- function(doc) return "..." end
     diagnostics = {
       enabled = true,
-      rules = { duplicate_keys = true, norway = true, version_numbers = true, tabs = true },
+      rules = { norway = true, numbers = "error", trailing_space = false }, -- any rule: true/false/severity
       defer_to_yamlls = true,
     },
+    schema = { schemas = { { name = "My service", uri = "https://example.com/schema.json" } } },
     anchors = { virtual_text = true },
     yq = { cmd = "yq", timeout_ms = 5000 },
-    max_filesize = 1024 * 1024, -- bytes; heavier features off above this
+    max_filesize = 1024 * 1024, -- bytes; diagnostics and alias previews off above this
     keymaps = {
       prefix = "<leader>y", -- prefix for the command shortcuts
       -- defaults are on; override a key, or set it to false to remove it
@@ -271,7 +283,7 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 
 ## Milestones
 
-**Status (2026-11-27):** M0–M4 are done: 352 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
+**Status (2026-11-27):** M0–M5 are done: 381 tests pass with `make test`. A path lookup takes about 0.013 ms and the leaf index builds in about 47 ms on a 10k-line file.
 
 | # | Milestone | Scope | Done when |
 |---|---|---|---|
@@ -280,7 +292,7 @@ sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine")
 | 2 ✅ | **Motions + text objects** | §2, §3 | Each object/motion has tests covering nested maps, sequences of maps, flow style, comments |
 | 3 ✅ | **Editing helpers** | Smart newline, reindent-paste, move, `:YamlSet`, toggles | Round-trips: toggle twice gives the original text; move preserves comments |
 | 4 ✅ | **Sort + anchors** | `:YamlSort`, anchors/aliases navigation, rename, virtual text | Sort keeps comments attached; never moves an alias above its anchor |
-| 5 | **Diagnostics + schema** | Rule runner, rules in §6, `:YamlSchema`, schema statusline | No duplicates when yamlls is attached; each rule has positive and negative fixtures |
+| 5 ✅ | **Diagnostics + schema** | Rule runner, rules in §6, `:YamlSchema`, schema statusline | No duplicates when yamlls is attached; each rule has positive and negative fixtures |
 | 6 | **yq features + extras** | `:YamlQuery`, `:YamlResolved`, `:YamlToJson!`, `:YamlPeek`, folding + ufo | Each yq command works with `yq` and shows the clear error without it (both tested) |
 | 7 | **Polish + release** | `doc/nvim-yaml.txt` with a Dependencies section and **[yq]** tags, README with feature/dependency table and GIFs, CI (GitHub Actions: stylua check + `make test` on stable/nightly, with and without `yq`), tag v0.1.0 | Installable from GitHub with lazy.nvim |
 

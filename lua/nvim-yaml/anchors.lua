@@ -316,7 +316,7 @@ function M.refresh(buf)
 		return
 	end
 	vim.api.nvim_buf_clear_namespace(buf, M.ns, 0, -1)
-	if not vim.b[buf].nvim_yaml_attached then
+	if not vim.b[buf].nvim_yaml_attached or require("nvim-yaml.diagnostics").too_big(buf) then
 		return
 	end
 	local idx = M.index(buf)

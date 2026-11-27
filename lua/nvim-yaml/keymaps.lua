@@ -132,6 +132,13 @@ M.actions = {
 			require("nvim-yaml.anchors").references()
 		end,
 	},
+	schema = {
+		modes = { "n" },
+		desc = "Pick YAML schema",
+		fn = function()
+			require("nvim-yaml.schema").pick(false)
+		end,
+	},
 	yank_path = {
 		modes = { "n" },
 		desc = "Yank YAML path",

@@ -64,6 +64,24 @@ T["path lookup at the cursor stays fast"] = function()
 	end
 end
 
+T["a full lint stays fast"] = function()
+	big_file()
+	local res = child.lua_get([[(function()
+		local d = require('nvim-yaml.diagnostics')
+		d.lint(0) -- warm up
+		-- invalidate caches with a real (no-op) change
+		vim.api.nvim_buf_set_lines(0, 0, 1, false, vim.api.nvim_buf_get_lines(0, 0, 1, false))
+		local t0 = vim.uv.hrtime()
+		local items = d.lint(0)
+		return { #items, (vim.uv.hrtime() - t0) / 1e6 }
+	end)()]])
+	eq(res[1], 0)
+	if res[2] > 100 then
+		error(("full lint took %.1f ms (limit 100 ms; target 50 ms)"):format(res[2]))
+	end
+	MiniTest.add_note(("full lint of 10k lines: %.1f ms"):format(res[2]))
+end
+
 T["the leaf index builds quickly and is cached"] = function()
 	big_file()
 	local times = child.lua_get([[(function()

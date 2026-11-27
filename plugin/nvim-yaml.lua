@@ -65,6 +65,18 @@ vim.api.nvim_create_user_command("YamlRenameAnchor", function(args)
 	end
 end, { nargs = "?", desc = "Rename the anchor at the cursor and its aliases" })
 
+vim.api.nvim_create_user_command("YamlLint", function()
+	if require("nvim-yaml").check_buffer() then
+		require("nvim-yaml.diagnostics").command()
+	end
+end, { desc = "Run nvim-yaml's checks now and list problems in the location list" })
+
+vim.api.nvim_create_user_command("YamlSchema", function(args)
+	if require("nvim-yaml").check_buffer() then
+		require("nvim-yaml.schema").pick(args.bang)
+	end
+end, { bang = true, desc = "Pick the yamlls schema (! writes a modeline into the file)" })
+
 local group = vim.api.nvim_create_augroup("nvim-yaml", { clear = true })
 vim.api.nvim_create_autocmd("ColorScheme", {
 	group = group,
