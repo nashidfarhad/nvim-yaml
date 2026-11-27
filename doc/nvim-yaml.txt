@@ -251,7 +251,9 @@ automatically if it would cause a parse error.
                                                                     *:YamlSort*
 :[range]YamlSort[!]
     Sort the keys of the mapping the cursor is in (the keys next to the
-    cursor's key), or only the keys whose lines are in [range]. With [!],
+    cursor's key), or only the keys whose lines are in [range]. On a comment
+    or blank line outside every mapping, that's the document's top-level
+    mapping. With [!],
     mappings nested under the sorted keys are sorted too. `<<` merge keys stay
     first and the sort is stable. Comment lines directly above a key move with
     it; blank lines and detached comments stay where they are. Undone if an

@@ -1,0 +1,11 @@
+# where it runs
+zone: eu-west-1
+name: web
+replicas: 3
+base: &base
+  cpu: 1
+  memory: 2Gi
+web:
+  <<: *base
+  cpu: 4
+ports: [80, 443]

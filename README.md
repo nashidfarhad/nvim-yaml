@@ -2,9 +2,29 @@
 
 Read, navigate and edit YAML by its structure in Neovim 0.11+. It's built on the Tree-sitter `yaml` parser and works alongside yaml-language-server rather than replacing it.
 
-> Pre-release: milestones 0–7 of [PLAN.md](PLAN.md) are done; the v0.1.0 release (M8) is next. Not the same plugin as `cuducos/yaml.nvim`.
+> Pre-release: v0.1.0 is being prepared ([CHANGELOG.md](CHANGELOG.md)). Not the same plugin as `cuducos/yaml.nvim`.
 
 Full documentation: `:help nvim-yaml` ([doc/nvim-yaml.txt](doc/nvim-yaml.txt)).
+
+## A quick look
+
+The bar at the bottom of each recording names what's being shown, with the keys just pressed on the right.
+
+**Find your way around.** The path at the cursor is in the winbar, motions move by key, parent and document, and `:YamlPeek` shows a value without moving.
+
+![Winbar path, structural motions, document jumps and :YamlPeek](demo/gifs/navigate.gif)
+
+**Edit by structure.** Lists continue on `<CR>`, keys move with their children, `ay` selects a whole pair, and the toggles switch styles without changing the data. `:YamlSet` creates the keys it needs.
+
+![Smart newline, moving keys, text objects, toggles and :YamlSet](demo/gifs/edit.gif)
+
+**Anchors and lint.** Each alias shows what it refers to. Jump to an anchor, list its aliases or rename it. The built-in checks catch values YAML 1.1 reads differently, with no LSP needed.
+
+![Alias previews, anchor navigation and rename, built-in diagnostics](demo/gifs/anchors.gif)
+
+**Sort and convert.** `:YamlSort` keeps comments with their keys, `:YamlToJson` expands aliases and merges, and `:YamlQuery` runs yq expressions.
+
+![:YamlSort, :YamlToJson and :YamlQuery](demo/gifs/convert.gif)
 
 ## Features and what they need
 
@@ -132,6 +152,7 @@ make test_file FILE=tests/test_path.lua
 make tools       # real yq and yaml-language-server into deps/tools (needs curl and npm)
 make test_tools  # just the tests against those real tools
 make lint        # stylua --check
+make demo        # re-record the README GIFs (needs vhs)
 ```
 
 The tests against real yq and yaml-language-server are skipped when the tools aren't there (or with `NVIM_YAML_NO_TOOLS=1`). CI runs everything on Neovim 0.11, stable and nightly, with and without the tools.

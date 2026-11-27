@@ -1,0 +1,17 @@
+name: web
+image: nginx:1.27
+replicas: 3
+ports:
+  - name: http
+    port: 80
+  - name: https
+    port: 443
+env:
+  REGION: eu-west-1
+  LOG_LEVEL: info
+resources:
+  limits: {cpu: 500m, memory: 256Mi}
+tags:
+  - web
+  - public
+command: run the web server with defaults

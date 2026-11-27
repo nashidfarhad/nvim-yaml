@@ -128,7 +128,23 @@ local function current_mapping(buf, row, col)
 	if n and ts.PAIRS[n:type()] then
 		return n:parent()
 	end
-	return n
+	if n then
+		return n
+	end
+	-- Outside every mapping (a comment or blank line before the first key, say): the
+	-- top-level mapping of the document the row belongs to.
+	for _, doc in ipairs(ts.documents(buf)) do
+		local _, _, end_row = doc:range()
+		if row <= end_row then
+			local value = ts.document_value(doc)
+			for child in (value and value:iter_children() or function() end) do
+				if ts.MAPPINGS[child:type()] then
+					return child
+				end
+			end
+			return nil
+		end
+	end
 end
 
 ---@param opts { recursive?: boolean, range?: integer[] } range: 0-based { first_row, last_row }

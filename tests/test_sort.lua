@@ -30,6 +30,28 @@ T["keeps comments with their keys and blank lines in place"] = function()
 	eq(buf_lines(), { "# about a", "a: 1", "", "# trailing", "b: 2", "# about c", "c: 3" })
 end
 
+T["sorts the top-level mapping from a comment above the first key"] = function()
+	child.yaml({ "# about c", "c: 3", "a: 1" })
+	at(1, 0)
+	child.cmd("YamlSort")
+	eq(buf_lines(), { "a: 1", "# about c", "c: 3" })
+end
+
+T["from a comment, sorts the mapping of the document below it"] = function()
+	child.yaml({ "b: 1", "a: 2", "---", "# second", "d: 1", "c: 2" })
+	at(4, 0)
+	child.cmd("YamlSort")
+	eq(buf_lines(), { "b: 1", "a: 2", "---", "c: 2", "# second", "d: 1" })
+end
+
+T["a top-level list is still not a mapping"] = function()
+	child.yaml({ "# list", "- b", "- a" })
+	at(1, 0)
+	child.cmd("YamlSort")
+	eq(buf_lines(), { "# list", "- b", "- a" })
+	eq(has_msg("no mapping at the cursor"), true)
+end
+
 T["sorts a nested mapping from inside it"] = function()
 	child.yaml({ "top:", "  b: 1", "  a: 2", "other: 0" })
 	at(2, 2)

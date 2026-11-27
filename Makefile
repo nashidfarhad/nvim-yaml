@@ -19,7 +19,7 @@ YAMLLS := $(TOOLS)/node_modules/.bin/yaml-language-server
 OS := $(shell uname -s | tr '[:upper:]' '[:lower:]')
 ARCH := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 
-.PHONY: deps tools test test_file test_tools lint format clean
+.PHONY: deps tools test test_file test_tools demo lint format clean
 
 CLONE := git -c advice.detachedHead=false clone --quiet --depth 1 --branch
 
@@ -64,11 +64,16 @@ test_tools: deps tools
 test_file: deps
 	$(RUN) -c "lua MiniTest.run_file('$(FILE)')"
 
+# The README GIFs, from demo/*.tape (needs vhs). demo/init.lua is the config they use.
+DEMOS := navigate edit anchors convert
+demo: deps
+	@for t in $(DEMOS); do echo "demo/gifs/$$t.gif"; vhs demo/$$t.tape > /dev/null || exit 1; done
+
 lint:
-	stylua --check lua plugin after scripts tests
+	stylua --check lua plugin after scripts tests demo
 
 format:
-	stylua lua plugin after scripts tests
+	stylua lua plugin after scripts tests demo
 
 clean:
 	rm -rf $(DEPS)
