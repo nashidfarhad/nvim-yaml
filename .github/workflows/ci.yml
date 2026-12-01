@@ -46,8 +46,8 @@ jobs:
       - name: Hide the runner's yq
         if: matrix.tools == 'without'
         run: |
-          for p in $(which -a yq || true); do sudo mv "$p" "$p.hidden"; done
-          ! command -v yq
+          # /bin links to /usr/bin, so `which -a` can list one yq twice
+          while p=$(command -v yq); do sudo mv "$p" "$p.hidden"; hash -r; done
 
       - name: Test
         env:

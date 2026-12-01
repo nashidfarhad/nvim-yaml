@@ -5,10 +5,10 @@ Sample files and short tutorials for trying every feature by hand. Each tutorial
 ## Before you start
 
 1. **Install the plugin and the parser.** See [Dependencies](../README.md#dependencies). `:checkhealth nvim-yaml` should say the `yaml` parser is found.
-2. **Open the files from the repository root**, so the paths below work:
+2. **Open the files from the root of your nvim-yaml checkout**, so the paths below work. If a plugin manager installed it, `:lua print(vim.api.nvim_get_runtime_file("playground", false)[1])` prints where the playground is.
 
    ```bash
-   cd ~/Documents/code/canva/git/nvim-yaml
+   cd path/to/nvim-yaml
    ```
 
    ```bash
@@ -22,7 +22,7 @@ Sample files and short tutorials for trying every feature by hand. Each tutorial
    ```
 
 3. **Going to a line.** The steps say `21G^`: `21G` goes to line 21 and `^` to its first character. Neovim keeps the cursor's column on `G` unless `startofline` is set, so the `^` matters. The clean config sets it.
-4. **Keys.** `<leader>` is Space in your config, so `<leader>yp` means Space, then `y`, then `p`. `<M-j>` is Alt-j (Option-j on a Mac; your terminal must send Option as Meta).
+4. **Keys.** `<leader>` is your leader key, `\` unless your config sets `mapleader` (often to Space). So with Space, `<leader>yp` means Space, then `y`, then `p`. The clean config uses Space. `<M-j>` is Alt-j (Option-j on a Mac; your terminal must send Option as Meta).
 5. **Starting over.** The tutorials edit the sample files. `:e!` throws away unsaved changes, and this puts every file back the way it was:
 
    ```bash

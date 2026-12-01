@@ -4,7 +4,7 @@ File: `playground/files/k8s.yaml`.
 
 nvim-yaml makes one fold per key or list item that spans several lines. The fold covers the lines under the key, so the `key:` line itself stays visible.
 
-You have nvim-ufo with nvim-yaml's provider, so ufo already uses these folds in YAML files. In the clean config, `:YamlFoldLevel` turns them on for the window the first time you use it.
+If you use nvim-ufo with nvim-yaml's provider (see [the README](../README.md#options)), ufo already uses these folds in YAML files. Otherwise, `:YamlFoldLevel` turns them on for the window the first time you use it.
 
 ## Fold to a level
 
@@ -25,7 +25,7 @@ The usual fold commands work on these folds:
 1. Go to line 20 (`20G^`), the first container. Its fold is the list under `containers:`, because the key line sits outside the fold it owns.
 2. `zc` folds the list, so `containers: ···` is left on line 19. `zo` opens it again.
 3. `zC` and `zO` do the same for every fold inside, and `za` toggles.
-4. With ufo, use your `<leader>zo` and `<leader>zc` maps (ufo's open all and close all) instead of `zR` and `zM`.
+4. With ufo, open and close everything with `require("ufo").openAllFolds()` and `closeAllFolds()`, which ufo asks you to map to `zR` and `zM`.
 
 ## A `|` block folds too
 

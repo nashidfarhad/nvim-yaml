@@ -6,30 +6,34 @@ A schema tells yaml-language-server (yamlls) what a file may contain. The server
 
 ## 1. Set up yaml-language-server
 
-Your config installs language servers with mason-lspconfig, which also starts the ones it installs. In `lua/plugins/lsp-config.lua`:
+Install the server, then enable it. Pick the way that matches your setup:
 
-1. Add `"yamlls"` to `ensure_installed`:
+- **mason.nvim with mason-lspconfig.** Add `"yamlls"` to `ensure_installed`. mason-lspconfig enables the servers it installs:
 
-   ```lua
-   mason_lspconfig.setup({
-     ensure_installed = {
-       "lua_ls",
-       "ts_ls",
-       "ruff", -- python
-       "yamlls",
-     },
-   })
-   ```
+  ```lua
+  require("mason-lspconfig").setup({ ensure_installed = { "yamlls" } })
+  ```
 
-2. Give it your capabilities, next to the other `vim.lsp.config` calls:
+- **nvim-lspconfig on its own.** Install the server (`npm install -g yaml-language-server`), then:
 
-   ```lua
-   vim.lsp.config("yamlls", {
-     capabilities = capabilities,
-   })
-   ```
+  ```lua
+  vim.lsp.enable("yamlls")
+  ```
 
-3. Restart Neovim, wait for Mason to install it, then open a YAML file and run `:checkhealth vim.lsp`. `yamlls` should be listed as attached.
+- **Neither.** Install the server, then define it yourself:
+
+  ```lua
+  vim.lsp.config("yamlls", {
+    cmd = { "yaml-language-server", "--stdio" },
+    filetypes = { "yaml" },
+    root_markers = { ".git" },
+  })
+  vim.lsp.enable("yamlls")
+  ```
+
+If you use nvim-cmp or blink.cmp, pass their capabilities in `vim.lsp.config("yamlls", { capabilities = … })` as you do for your other servers.
+
+Restart Neovim, open a YAML file, and run `:checkhealth vim.lsp`. `yamlls` should be listed as attached.
 
 For the clean playground config, which has no LSP setup, start it by hand after opening a file:
 
@@ -47,14 +51,14 @@ opts = {
     schemas = {
       {
         name = "Playground service",
-        uri = vim.uri_from_fname(vim.fn.expand("~/Documents/code/canva/git/nvim-yaml/playground/files/schema/service.schema.json")),
+        uri = vim.uri_from_fname("/path/to/nvim-yaml/playground/files/schema/service.schema.json"),
       },
     },
   },
 }
 ```
 
-The clean config already has it.
+Replace `/path/to/nvim-yaml` with where nvim-yaml is: the [playground README](README.md#before-you-start) shows how to find it. The clean config already has the schema.
 
 ## 3. Pick it
 
@@ -90,7 +94,7 @@ The choice lasts for this session. To undo it, run `<leader>ys` again and pick `
    Line 1 is now:
 
    ```yaml
-   # yaml-language-server: $schema=file:///Users/…/playground/files/schema/service.schema.json
+   # yaml-language-server: $schema=file:///path/to/nvim-yaml/playground/files/schema/service.schema.json
    ```
 
 2. Run `:YamlSchema!` again and pick `(remove the schema modeline)` to take it out.

@@ -109,17 +109,17 @@ Without yaml-language-server, `:YamlSchema!` still works: it writes a `# yaml-la
 
 Install the parser first (see [Dependencies](#dependencies)).
 
-With lazy.nvim, from a local checkout until the release is published:
+With lazy.nvim:
 
 ```lua
 {
-  dir = "~/Documents/code/canva/git/nvim-yaml",
+  "nashidfarhad/nvim-yaml",
   ft = "yaml",
   opts = {},
 }
 ```
 
-`dir` loads the plugin from that folder, so changes there take effect the next time Neovim starts.
+To work on a local checkout instead, replace the first line with `dir = "/path/to/nvim-yaml"`. lazy.nvim then loads the plugin from that folder, so changes there take effect the next time Neovim starts.
 
 ## Keymaps
 

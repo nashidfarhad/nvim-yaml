@@ -162,7 +162,7 @@ When yamlls is attached, `syntax`, `duplicate_keys`, `tabs` and `undefined_alias
 
 ## Default keymaps
 
-All mappings are buffer-local to `yaml` buffers. They're set in `after/ftplugin/yaml.lua` and can be overridden or removed. Motions and text objects avoid built-in Neovim mappings. The deliberate exceptions are `o`, Insert-mode `<CR>` and `]p` / `[p`: YAML-aware versions of the same ideas. Command shortcuts all sit under `<leader>y` (`<Space>y` in your config). If which-key is installed, the group is registered as "YAML".
+All mappings are buffer-local to `yaml` buffers. They're set in `after/ftplugin/yaml.lua` and can be overridden or removed. Motions and text objects avoid built-in Neovim mappings. The deliberate exceptions are `o`, Insert-mode `<CR>` and `]p` / `[p`: YAML-aware versions of the same ideas. Command shortcuts all sit under `<leader>y` (`<Space>y` when the leader is Space). If which-key is installed, the group is registered as "YAML".
 
 | Default | Action | Why this key |
 |---|---|---|
@@ -253,9 +253,9 @@ nvim-yaml/
 ## Configuration sketch
 
 ```lua
--- lua/plugins/nvim-yaml.lua in your config
+-- lua/plugins/nvim-yaml.lua
 return {
-  dir = "~/Documents/code/canva/git/nvim-yaml", -- local dev; swap for "<you>/nvim-yaml" later
+  dir = "/path/to/nvim-yaml", -- local dev; "nashidfarhad/nvim-yaml" from GitHub
   ft = "yaml",
   dependencies = { "nvim-treesitter/nvim-treesitter" },
   opts = {
@@ -287,7 +287,7 @@ return {
 sections = { lualine_c = { "filename", require("nvim-yaml.integrations.lualine").path } }
 ```
 
-**Prerequisite in your config:** add `yamlls` to `mason-lspconfig`'s `ensure_installed` and set up `vim.lsp.config("yamlls", { ... })` with the SchemaStore catalogue enabled. Also make sure `yaml` is in nvim-treesitter's `ensure_installed`. To use the `yq` features: `brew install yq`.
+**Prerequisite in the user's config:** yamlls installed and enabled (for example through mason-lspconfig's `ensure_installed`, or `vim.lsp.enable("yamlls")`) with the SchemaStore catalogue enabled. Also make sure `yaml` is in nvim-treesitter's `ensure_installed`. To use the `yq` features: `brew install yq`.
 
 ## Milestones
 

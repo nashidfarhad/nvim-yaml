@@ -81,7 +81,7 @@ Run `:checkhealth nvim-yaml` to see what's found.
 
 With lazy.nvim: >lua
     {
-      "<owner>/nvim-yaml",
+      "nashidfarhad/nvim-yaml",
       ft = "yaml",
       opts = {},
     }

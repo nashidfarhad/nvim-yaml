@@ -2,7 +2,7 @@
 
 All notable changes to nvim-yaml are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Until 1.0, a minor version may change options or default keymaps; each such change is listed under **Changed**.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-01
 
 The first release. It needs Neovim 0.11+ and the Tree-sitter `yaml` parser. yaml-language-server and yq are optional; `:help nvim-yaml-dependencies` lists what needs them.
 
@@ -47,4 +47,4 @@ The first release. It needs Neovim 0.11+ and the Tree-sitter `yaml` parser. yaml
   - `:checkhealth nvim-yaml` reports the parser, yaml-language-server and yq.
   - `:help nvim-yaml` documents every command, keymap, option, rule and highlight group.
 
-[0.1.0]: https://github.com/OWNER/nvim-yaml/releases/tag/v0.1.0
+[0.1.0]: https://github.com/nashidfarhad/nvim-yaml/releases/tag/v0.1.0
